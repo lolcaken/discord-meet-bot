@@ -44,7 +44,7 @@ export async function handleOwnerOnly(interaction, kind) {
   }
 
   // roster
-  const rows = await rosterEverywhere(client, { scope: interaction.guildId });
+  const rows = await rosterEverywhere(interaction.client, { scope: interaction.guildId });
   await safeReply(interaction, renderRoster(rows));
   await logEvent("info", "roster.listed", {
     ...where(interaction),
