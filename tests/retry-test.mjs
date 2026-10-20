@@ -21,6 +21,7 @@ const check = (label, got, want) => {
 
 const retrySrc = readFileSync(new URL("../src/retry.js", import.meta.url), "utf8");
 const meetSrc = readFileSync(new URL("../src/googleMeet.js", import.meta.url), "utf8");
+const apiSrc = readFileSync(new URL("../src/googleApi.js", import.meta.url), "utf8");
 const idxSrc = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const poolSrc = readFileSync(new URL("../src/meetingPool.js", import.meta.url), "utf8");
 const logSrc = readFileSync(new URL("../src/logger.js", import.meta.url), "utf8");
@@ -69,13 +70,16 @@ check("an unknown error not retried", isTransient(new Error("something else")), 
 
 say("\n--- bounded, and only one classifier ---");
 check("MAX_ATTEMPTS is small", Number(/const MAX_ATTEMPTS = (\d+);/.exec(retrySrc)[1]) <= 4, true);
-check("requests carry a timeout", /REQUEST_TIMEOUT_MS/.test(meetSrc), true);
+check("requests carry a timeout", /REQUEST_TIMEOUT_MS/.test(apiSrc), true);
 check("googleMeet defines no second classifier", meetSrc.includes("function isTransient"), false);
-check("googleMeet imports the shared one", meetSrc.includes('from "./retry.js"'), true);
+check("googleMeet imports the shared one", meetSrc.includes('from "./retry.js"') || meetSrc.includes('from "./googleApi.js"'), true);
 
 say("\n--- Google calls retry ---");
-check("createOpenMeetSpace retries", /createOpenMeetSpace[\s\S]{0,200}withRetry/.test(meetSrc), true);
-check("call() retries", /async function call[\s\S]{0,200}withRetry/.test(meetSrc), true);
+// The transport moved into its own module, and every endpoint goes through it
+// - including reading a space, which used to do its own fetch without a retry.
+check("the transport retries", /withRetry/.test(apiSrc), true);
+check("createOpenMeetSpace goes through the transport", /createOpenMeetSpace[\s\S]{0,300}api\.call/.test(meetSrc), true);
+check("reading a space goes through the transport too", /getSpace[\s\S]{0,300}api\.call/.test(meetSrc), true);
 
 say("\n--- Discord replies retry and get logged ---");
 // safeReply has its own module now.
