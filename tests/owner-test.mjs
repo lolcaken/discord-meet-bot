@@ -88,8 +88,9 @@ for (const name of ["roster", "globalroster", "globallast"]) {
   check(`${name} is not user-installable`, block.includes("GuildInstall") && !block.includes("UserInstall"), true);
 }
 
-say("\n--- `last` now scans every meeting in the server ---");
-check("last uses allSpaces", /const candidates = await allSpaces\(scope\)/.test(lastSrc), true);
+say("\n--- `last` finds the call from the Meet API, not from the bot's memory ---");
+check("last asks the API for the account's calls", /findLiveCalls/.test(lastSrc), true);
+check("it does not depend on the bot's list of links", !/allSpaces/.test(lastSrc), true);
 check("there is no scan limit left", !/LAST_SCAN_LIMIT/.test(lastSrc), true);
 check("no channel preference remains", !/recentSpaces/.test(lastSrc), true);
 

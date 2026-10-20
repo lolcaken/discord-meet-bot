@@ -1,9 +1,9 @@
-import { allSpaces } from "../spaceRegistry.js";
-import { findLiveMeeting } from "../liveMeetings.js";
 import { safeReply } from "../reply.js";
 import { renderPresence } from "../presence.js";
 import { where, scopeOf } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
+import { findLiveCalls } from "../liveCalls.js";
+import { serverCodesFor } from "../serverCodes.js";
 import { logEvent, logBlocked } from "../logger.js";
 
 /**
@@ -12,13 +12,19 @@ import { logEvent, logBlocked } from "../logger.js";
  * The live counter on the meeting message already names the people, but that
  * means going to look at the message. This answers in the channel instead.
  *
+ * The answer comes from the Meet API's own record of the account's calls, not
+ * from the bot's memory of the links it handed out. That matters: the memory
+ * is per-server and lives on disk, so a redeploy that wipes the data folder
+ * used to leave the bot saying "nobody's in a call" while the call was still
+ * live and full.
+ *
  * The names come from Google. The Meet API has no email and no Discord name,
  * so what shows is the name on someone's Google account - and anyone who
  * joined without signing in is "Anon".
  *
  * Servers only: a DM has no server to look in, so there is nothing to search.
  */
-export async function handleWho(interaction, { inspect } = {}) {
+export async function handleWho(interaction, { listRecords, inspect } = {}) {
   if (!interaction.guildId) {
     await safeReply(interaction, "`who` needs a server, so it can't be used in a DM.");
     return;
@@ -40,30 +46,51 @@ export async function handleWho(interaction, { inspect } = {}) {
   }
   cooldowns.who.mark(interaction.channelId);
 
-  const candidates = await allSpaces(scopeOf(interaction));
-  const found = await findLiveMeeting(candidates, inspect ? { inspect } : {});
+  const scope = scopeOf(interaction);
+  const mine = await serverCodesFor(scope);
 
-  if (!found.entry) {
+  const scan = await findLiveCalls({ listRecords, inspect });
+  const call = scan.call;
+
+  if (!call) {
+    // Nothing live. But if every space came back unreadable, that is not the
+    // same as an empty call - and saying "nobody's in a call" would be a lie
+    // the user cannot act on.
+    if (scan.checked > 0 && scan.unreadable === scan.checked) {
+      await safeReply(interaction, "couldn't read the meetings rn - google might be rate limiting me");
+      await logEvent("warn", "who.unreadable", {
+        ...where(interaction),
+        checked: scan.checked,
+        summary: "Could not read any of the account's spaces.",
+      });
+      return;
+    }
+
     await safeReply(interaction, "nobody's in a call rn");
     await logEvent("info", "who.empty", {
       ...where(interaction),
-      checked: found.checked,
-      unreadable: found.unreadable,
-      summary: "No live meeting found in this server.",
+      checked: scan.checked,
+      summary: "No live meeting on this account.",
     });
     return;
   }
 
-  const body =
-    `👤 ${renderPresence(found.participants)}\n` +
-    `${found.entry.uri ?? `https://meet.google.com/${found.entry.code}`}`;
+  // Is this call one of this server's? The codes are how a space is
+  // recognised, because the canonical space name cannot be derived from a
+  // meeting code.
+  const elsewhere = call.code ? !mine.includes(call.code) : true;
 
-  await safeReply(interaction, body);
+  const head = elsewhere ? "a call is live in another server:" : "";
+  const body =
+    `${head}\n${renderPresence(call.participants)}\n` +
+    `${call.uri ?? `https://meet.google.com/${call.code}`}`;
+
+  await safeReply(interaction, body.trim());
   await logEvent("info", "who.listed", {
     ...where(interaction),
-    meetingCode: found.entry.code ?? null,
-    peopleCount: found.count,
-    checked: found.checked,
-    summary: `Listed ${found.count} person(s) in the live call.`,
+    meetingCode: call.code ?? null,
+    peopleCount: call.count,
+    elsewhere,
+    summary: `Listed ${call.count} person(s) in ${call.code ?? "a call"}.`,
   });
 }

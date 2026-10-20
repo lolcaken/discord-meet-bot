@@ -44,7 +44,7 @@ export async function countInside(
 
   const conferenceRecord = space?.activeConference?.conferenceRecord ?? null;
   if (!conferenceRecord) {
-    return { kind: "empty", count: 0, participants: [], conferenceRecord: null };
+    return { kind: "empty", count: 0, participants: [], conferenceRecord: null, space: space ?? null };
   }
 
   try {
@@ -54,6 +54,7 @@ export async function countInside(
       count: participants.length,
       participants,
       conferenceRecord,
+      space: space ?? null,
     };
   } catch (error) {
     return { kind: "unreadable", error };

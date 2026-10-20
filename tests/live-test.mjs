@@ -30,7 +30,7 @@ const { createCooldown } = await import("../src/cooldown.js");
 
 say("=== counting the people in a space ===");
 
-const spaceWith = (record) => ({ activeConference: record ? { conferenceRecord: record } : undefined });
+
 const fakeApi = ({ space, participants, spaceThrows = false, listThrows = false }) => ({
   getSpace: async () => {
     if (spaceThrows) throw new Error("Google Meet API error (403): nope");
@@ -45,17 +45,25 @@ const fakeApi = ({ space, participants, spaceThrows = false, listThrows = false 
 const alice = { signedinUser: { user: "users/1", displayName: "Alice Smith" } };
 const anon = { anonymousUser: { displayName: "" } };
 
+// What a space looks like coming back from the API: its own details, plus the
+// conference that is running in it.
+const SPACE_DETAILS = { name: "spaces/aaa", meetingCode: "abc-defg-hij", meetingUri: "https://meet.google.com/abc-defg-hij" };
+const spaceWith = (record, space = SPACE_DETAILS) => ({
+  ...space,
+  activeConference: record ? { conferenceRecord: record } : undefined,
+});
+
 check("two people in the call",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [alice, anon] })),
-  { kind: "live", count: 2, participants: [alice, anon], conferenceRecord: "conferenceRecords/a" });
+  { kind: "live", count: 2, participants: [alice, anon], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
 
 check("call is live but empty",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [] })),
-  { kind: "empty", count: 0, participants: [], conferenceRecord: "conferenceRecords/a" });
+  { kind: "empty", count: 0, participants: [], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
 
 check("nobody ever joined",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith(null), participants: [] })),
-  { kind: "empty", count: 0, participants: [], conferenceRecord: null });
+  { kind: "empty", count: 0, participants: [], conferenceRecord: null, space: spaceWith(null) });
 
 const unreadableSpace = await countInside({ name: "spaces/aaa" }, fakeApi({ spaceThrows: true }));
 check("a space we can't read is unreadable", unreadableSpace.kind, "unreadable");

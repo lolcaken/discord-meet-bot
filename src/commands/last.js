@@ -1,13 +1,24 @@
-import { allSpaces } from "../spaceRegistry.js";
-import { findLiveMeeting } from "../liveMeetings.js";
 import { safeReply } from "../reply.js";
 import { meetPost, LATEST_LABEL } from "../meetPost.js";
 import { watchParticipants } from "../watchParticipants.js";
 import { where, scopeOf } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
+import { findLiveCalls } from "../liveCalls.js";
+import { serverCodesFor } from "../serverCodes.js";
 import { logEvent, logBlocked } from "../logger.js";
 
-export async function handleLast(interaction) {
+/**
+ * `last`: re-post the call that has people in it.
+ *
+ * It used to look for the meeting in the bot's own list of the links it had
+ * handed out. That list is per-server and lives on disk, so a redeploy that
+ * wiped the data folder left the bot saying "No people active rn lol" while
+ * the call was still live and full.
+ *
+ * The answer now comes from the Meet API's own record of the account's calls,
+ * which depends on nothing the bot has to remember.
+ */
+export async function handleLast(interaction, { listRecords, inspect } = {}) {
   // Typed-only and server-only: a DM has no server to search, so nothing to do.
   if (!interaction.guildId) return;
 
@@ -30,38 +41,62 @@ export async function handleLast(interaction) {
   cooldowns.last.mark(interaction.channelId);
 
   const scope = scopeOf(interaction);
-  const candidates = await allSpaces(scope);
-  const { entry, count, checked, unreadable } = await findLiveMeeting(candidates);
+  const mine = await serverCodesFor(scope);
 
-  if (entry) {
-    // The same post every other path uses, plus the one quiet line that marks
-    // this as a repost, then the shared live counter so the headcount ticks
-    // instead of freezing at whatever it was when found.
-    const message = await safeReply(
-      interaction,
-      meetPost(entry.uri ?? `https://meet.google.com/${entry.code}`, LATEST_LABEL)
-    );
-    watchParticipants(message, entry.name, {
-      code: entry.code ?? null,
-      uri: entry.uri ?? null,
-      scope: scopeOf(interaction),
-    });
+  const scan = await findLiveCalls({ listRecords, inspect });
+  const call = scan.call;
 
-    await logEvent("info", "last.posted", {
+  if (!call) {
+    // Nothing live. But if every space came back unreadable, that is not the
+    // same as an empty call - and saying "no people active" would be a lie the
+    // user cannot act on.
+    if (scan.checked > 0 && scan.unreadable === scan.checked) {
+      await safeReply(interaction, "couldn't read the meetings rn - google might be rate limiting me");
+      await logEvent("warn", "last.unreadable", {
+        ...where(interaction),
+        checked: scan.checked,
+        summary: "Could not read any of the account's spaces.",
+      });
+      return;
+    }
+
+    await safeReply(interaction, "No people active rn lol");
+    await logEvent("info", "last.empty", {
       ...where(interaction),
-      meetingCode: entry.code ?? null,
-      peopleCount: count,
-      checked,
-      unreadable,
+      checked: scan.checked,
+      unreadable: scan.unreadable,
+      summary: `Checked ${scan.checked} recent call(s), nobody is in one.`,
     });
     return;
   }
 
-  await safeReply(interaction, "No people active rn lol");
-  await logEvent("info", "last.empty", {
+  // Is this call one of this server's? The codes are how a space is
+  // recognised, because the canonical space name cannot be derived from a
+  // meeting code.
+  const elsewhere = call.code ? !mine.includes(call.code) : true;
+  const link = call.uri ?? `https://meet.google.com/${call.code}`;
+
+  // The same post every other path uses, plus the one quiet line that marks
+  // this as a repost, then the shared live counter so the headcount ticks
+  // instead of freezing at whatever it was when found.
+  const payload = meetPost(link, LATEST_LABEL);
+  const content = elsewhere
+    ? `a call is live in another server:\n${payload.content}`
+    : payload.content;
+
+  const message = await safeReply(interaction, { ...payload, content });
+  watchParticipants(message, call.space, {
+    code: call.code ?? null,
+    uri: call.uri ?? null,
+    scope,
+  });
+
+  await logEvent("info", "last.posted", {
     ...where(interaction),
-    checked,
-    unreadable,
-    summary: `Checked ${checked} recorded space(s), nobody is in one.`,
+    meetingCode: call.code ?? null,
+    peopleCount: call.count,
+    elsewhere,
+    checked: scan.checked,
+    unreadable: scan.unreadable,
   });
 }

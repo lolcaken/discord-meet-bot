@@ -19,6 +19,7 @@ const liveSrc = readFileSync(new URL("../src/liveMeetings.js", import.meta.url),
 // The post shape and the `last` handler each have their own module now.
 const postSrc = readFileSync(new URL("../src/meetPost.js", import.meta.url), "utf8");
 const presenceSrc = readFileSync(new URL("../src/presence.js", import.meta.url), "utf8");
+const liveCallsSrc = readFileSync(new URL("../src/liveCalls.js", import.meta.url), "utf8");
 const lastSrc = readFileSync(new URL("../src/commands/last.js", import.meta.url), "utf8");
 const watchSrc = readFileSync(new URL("../src/watchParticipants.js", import.meta.url), "utf8");
 
@@ -57,28 +58,28 @@ check("the counter emoji still exists for the watcher",
   /export const COUNTER_EMOJI = "\\u\{1F464\}"/.test(presenceSrc), true);
 
 say("\n--- the counter is live, added by the shared watcher ---");
-const handler = /export async function handleLast\(interaction\) \{[\s\S]*?\n\}/.exec(lastSrc)[0];
-check("hands the message to watchParticipants", /watchParticipants\(message, entry\.name/.test(handler), true);
+const handler = /export async function handleLast\([\s\S]*?\n\}/.exec(lastSrc)[0];
+check("hands the message to watchParticipants", /watchParticipants\(message, call\.space/.test(handler), true);
 check("posts via meetPost with the label",
   /meetPost\([\s\S]*?LATEST_LABEL\)/.test(handler), true);
 check("the label is passed as a constant", handler.includes("LATEST_LABEL"), true);
-check("uses the shared live scan", handler.includes("findLiveMeeting(candidates)"), true);
-check("takes the count from the scan",
-  handler.includes("const { entry, count, checked, unreadable }"), true);
+check("asks the Meet API, not the bot's memory", handler.includes("findLiveCalls("), true);
+check("takes the call from the scan", handler.includes("const call = scan.call"), true);
 
 say("\n--- scan behaviour ---");
 check("servers only", handler.includes("if (!interaction.guildId) return"), true);
 check("never mints a space", handler.includes("createOpenMeetSpace") === false, true);
 check("skips spaces with no conference",
-  liveSrc.includes('if (!conferenceRecord) {') && liveSrc.includes('conferenceRecord: null'), true);
+  liveSrc.includes('if (!conferenceRecord) {') && liveSrc.includes("conferenceRecord: null"), true);
 check("skips unreadable spaces", handler.includes("unreadable"), true);
 check("stops at the first one with people", liveSrc.includes('if (result.kind === "live")'), true);
-check("scans every meeting in the server", handler.includes("await allSpaces(scope)"), true);
-check("the scan is bounded", /CHECK_PER_GUILD = 8/.test(liveSrc), true);
+check("it asks the API for the account's calls", lastSrc.includes("findLiveCalls"), true);
+check("the scan is bounded", /DEFAULT_SCAN_LIMIT = 8/.test(liveCallsSrc), true);
 check("no channel preference remains", /recentSpaces/.test(lastSrc), false);
 check("has its own cooldown gate", handler.includes("cooldowns.last.remaining"), true);
 check("logs when it finds one", handler.includes("last.posted"), true);
 check("logs when it doesn't", handler.includes("last.empty"), true);
+check("it says so when it could not read them", handler.includes("couldn't read the meetings"), true);
 
 say("\n--- empty case ---");
 check('says exactly "No people active rn lol"', lastSrc.includes('"No people active rn lol"'), true);
