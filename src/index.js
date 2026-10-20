@@ -9,12 +9,9 @@ import {
   ButtonStyle,
   ActivityType,
 } from "discord.js";
-import {
-  warmUpAuth,
-  getSpace,
-  endActiveConference,
-  listParticipants,
-} from "./googleMeet.js";
+import { warmUpAuth, getSpace, endActiveConference } from "./googleMeet.js";
+import { countInside, findLiveMeeting } from "./liveMeetings.js";
+import { createCooldown } from "./cooldown.js";
 import { initPool, takeMeeting, poolSize } from "./meetingPool.js";
 import { addSchedule, loadAllSchedules, removeSchedule } from "./scheduleStore.js";
 import { rememberSpace, latestSpace, allSpaces } from "./spaceRegistry.js";
@@ -177,16 +174,12 @@ async function watchParticipants(message, spaceRef) {
   let current = base;
 
   const update = async () => {
-    let count = 0;
-    const space = await getSpace(spaceRef);
-    if (space?.activeConference) {
-      const { participants = [] } = await listParticipants(
-        space.activeConference.conferenceRecord,
-        { activeOnly: true }
-      );
-      count = participants.length;
-    }
+    const result = await countInside({ name: spaceRef });
+    // An unreadable space is the one case worth stopping for: the account
+    // can't read it, so it will 403 on every poll for the next two hours.
+    if (result.kind === "unreadable") throw result.error;
 
+    const count = result.kind === "live" ? result.count : 0;
     const next = `${base}\n${COUNTER_EMOJI} ${count}`;
     if (next === current) return;
     current = next;
@@ -252,58 +245,36 @@ async function handleLast(interaction) {
   // Typed-only and server-only: a DM has no server to search, so nothing to do.
   if (!interaction.guildId) return;
 
-  const wait = cooldownRemaining("preloaded", interaction.channelId);
+  // Its own gate. `meet` and `last` guard different things - one mints a
+  // space, the other reads the ones already out there - so a recent `meet`
+  // must not stop someone finding the link they lost.
+  const wait = cooldowns.last.remaining(interaction.channelId);
   if (wait > 0) {
     await logBlocked({
       command: "last",
       guildId: interaction.guildId,
       channelId: interaction.channelId,
       user: interaction.user?.username,
-      gate: "preloaded",
+      gate: "last",
       retryInSeconds: Number(wait.toFixed(1)),
     });
     await safeReply(interaction, `${secondsLeft(wait)} left`);
     return;
   }
-  markPosted("preloaded", interaction.channelId);
+  cooldowns.last.mark(interaction.channelId);
 
   const scope = scopeOf(interaction);
   const candidates = await allSpaces(scope);
+  const { entry, count, checked, unreadable } = await findLiveMeeting(candidates);
 
-  let checked = 0;
-  let unreadable = 0;
-
-  for (const entry of candidates) {
-    checked++;
-    let space;
-    try {
-      space = await getSpace(entry.name);
-    } catch {
-      // Belongs to another account or has gone; not a reason to stop.
-      unreadable++;
-      continue;
-    }
-
-    // No active conference means the call ended, or never started.
-    if (!space?.activeConference) continue;
-
-    let count = 0;
-    try {
-      const { participants = [] } = await listParticipants(
-        space.activeConference.conferenceRecord,
-        { activeOnly: true }
-      );
-      count = participants.length;
-    } catch {
-      continue; // couldn't count it; treat as not worth reporting
-    }
-
-    if (count === 0) continue;
-
+  if (entry) {
     // The same post every other path uses, plus the one quiet line that marks
     // this as a repost, then the shared live counter so the headcount ticks
     // instead of freezing at whatever it was when found.
-    const message = await safeReply(interaction, meetPost(entry.uri ?? space.meetingUri, LATEST_LABEL));
+    const message = await safeReply(
+      interaction,
+      meetPost(entry.uri ?? `https://meet.google.com/${entry.code}`, LATEST_LABEL)
+    );
     watchParticipants(message, entry.name);
 
     await logEvent("info", "last.posted", {
@@ -698,30 +669,17 @@ client.on("guildDelete", async (guild) => {
  * and one chatty channel is where the spam actually comes from.
  */
 const MEET_COOLDOWN_S = limit("cooldownSeconds");
-const lastPostAt = { new: new Map(), preloaded: new Map() };
-
-function cooldownRemaining(gate, channelId) {
-  const last = lastPostAt[gate].get(channelId);
-  if (last === undefined) return 0;
-  const elapsed = (Date.now() - last) / 1000;
-  return elapsed >= MEET_COOLDOWN_S ? 0 : MEET_COOLDOWN_S - elapsed;
-}
-
-function markPosted(gate, channelId) {
-  lastPostAt[gate].set(channelId, Date.now());
-  // Don't let a long-lived process accumulate one entry per channel seen.
-  const seen = lastPostAt[gate];
-  if (seen.size > 200) {
-    const cutoff = Date.now() - MEET_COOLDOWN_S * 1000;
-    for (const [id, at] of seen) {
-      if (at < cutoff) seen.delete(id);
-    }
-  }
-}
+const cooldowns = {
+  new: createCooldown(MEET_COOLDOWN_S),
+  preloaded: createCooldown(MEET_COOLDOWN_S),
+  // `last` reads the spaces already out there instead of minting one, so it
+  // gets a gate of its own rather than sharing `meet`'s.
+  last: createCooldown(MEET_COOLDOWN_S),
+};
 
 /** Mints a new space, gated by the quota-protecting "new" cooldown. */
 async function takeMeetingWithCooldown(interaction) {
-  const wait = cooldownRemaining("new", interaction.channelId);
+  const wait = cooldowns.new.remaining(interaction.channelId);
   if (wait > 0) {
     await logBlocked({
       command: interaction.commandName,
@@ -734,7 +692,7 @@ async function takeMeetingWithCooldown(interaction) {
     await safeReply(interaction, `${secondsLeft(wait)} left`);
     return null;
   }
-  markPosted("new", interaction.channelId);
+  cooldowns.new.mark(interaction.channelId);
   return takeMeeting();
 }
 
@@ -973,7 +931,7 @@ async function handleCommand(interaction) {
         // can never burn Google's create quota. Separate from the "new" gate on
         // purpose: reposting a room burns no quota, so it shouldn't lock you
         // out of /meet.
-        const wait = cooldownRemaining("preloaded", interaction.channelId);
+        const wait = cooldowns.preloaded.remaining(interaction.channelId);
         if (wait > 0) {
           await logBlocked({
             command: name,
@@ -987,7 +945,7 @@ async function handleCommand(interaction) {
           await safeReply(interaction, `${secondsLeft(wait)} left`);
           return;
         }
-        markPosted("preloaded", interaction.channelId);
+        cooldowns.preloaded.mark(interaction.channelId);
 
         let code = null;
         try {

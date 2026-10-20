@@ -1,4 +1,4 @@
-import { getSpace, listParticipants } from "./googleMeet.js";
+import { countInside, CHECK_PER_GUILD } from "./liveMeetings.js";
 import { spacesForEveryGuild, allSpaces } from "./spaceRegistry.js";
 import { readScopeInfo } from "./scopeInfo.js";
 
@@ -12,44 +12,6 @@ import { readScopeInfo } from "./scopeInfo.js";
  * Everything here is read-only apart from the Meet API calls, which are the
  * same ones the participant counter already makes.
  */
-
-/**
- * How many spaces to check per server when hunting for a live one.
- *
- * A server can have 50 recorded spaces (the registry's cap) and checking each
- * one costs an API call, so a live meeting is usually found within the first
- * few. This is a bound on work, not on correctness: the scan is newest-first,
- * so the most likely candidates are tried first.
- */
-const CHECK_PER_GUILD = 8;
-
-/**
- * Is anyone actually in this space right now?
- *
- * Returns the participant count, or null when the space can't be read at all
- * (wrong Google account, ended, deleted). null means "don't report it", which
- * is different from 0 meaning "it's live but empty".
- */
-async function countInside(entry) {
-  let space;
-  try {
-    space = await getSpace(entry.name);
-  } catch {
-    return null;
-  }
-
-  if (!space?.activeConference) return null;
-
-  try {
-    const { participants = [] } = await listParticipants(
-      space.activeConference.conferenceRecord,
-      { activeOnly: true }
-    );
-    return participants.length;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Every live meeting across every server the bot is in, newest first within
@@ -69,14 +31,14 @@ export async function liveMeetingsEverywhere(client, { scope = null, perGuild = 
     const info = await readScopeInfo({ guildId });
 
     for (const entry of entries.slice(0, perGuild)) {
-      const count = await countInside(entry);
-      if (!count) continue; // null (unreadable) or 0 (nobody in it)
+      const result = await countInside(entry);
+      if (result.kind !== "live") continue; // unreadable, or nobody in it
 
       found.push({
         guildId,
         guildName: guild?.name ?? info?.name ?? guildId,
         entry,
-        count,
+        count: result.count,
       });
       // One live meeting per server: the newest one with people in it. A server
       // with two live calls is rare, and reporting both would bury the answer.
