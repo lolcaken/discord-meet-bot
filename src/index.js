@@ -13,6 +13,7 @@ import { warmUpAuth, getSpace, endActiveConference } from "./googleMeet.js";
 import { countInside, findLiveMeeting } from "./liveMeetings.js";
 import { createCooldown } from "./cooldown.js";
 import { shouldStopWatching, PARTICIPANT_WATCH_MS } from "./participantWatch.js";
+import { every } from "./timers.js";
 import { initPool, takeMeeting, poolSize } from "./meetingPool.js";
 import { addSchedule, loadAllSchedules, removeSchedule } from "./scheduleStore.js";
 import { rememberSpace, latestSpace, allSpaces } from "./spaceRegistry.js";
@@ -96,6 +97,16 @@ function reportCrash(err) {
 
   lastOutageNotice = 0; // a real fault deserves to be seen
   console.error("Unhandled error (bot is still running):", err);
+}
+
+/**
+ * A background sweep failed. Network trouble keeps reportCrash's outage
+ * rules (quiet for ten minutes), but anything else names the sweep, so a
+ * stopped schedule scan isn't mistaken for a quiet log.
+ */
+function timerFailure(label, err) {
+  if (isTransient(err)) return reportCrash(err);
+  console.error(`${label} failed (the sweep keeps running):`, err);
 }
 
 const GOOGLE_MEET_LOGO_URL =
@@ -473,7 +484,12 @@ function scheduleTimer(schedule) {
   pendingTimers.add(schedule.id);
   setTimeout(() => {
     pendingTimers.delete(schedule.id);
-    fireSchedule(schedule);
+    // fireSchedule guards its own body, but removeSchedule runs before that
+    // try, so a storage failure would otherwise escape as an unhandled
+    // rejection and the meeting would never post.
+    fireSchedule(schedule).catch((err) => {
+      console.error(`Scheduled meeting ${schedule.id} failed:`, err);
+    });
   }, Math.max(delay, 0));
 }
 
@@ -615,14 +631,18 @@ client.once("ready", async () => {
     summary: `Ready. Main guild ${MAIN_GUILD_ID || "(unset)"}; pool ${poolSize()}; in ${inventory.rows.length} server(s); ${described} server(s) described; ${pending} schedule(s) pending.`,
   });
 
-  setInterval(scanAndArm, RECHECK_INTERVAL_MS);
+  every(RECHECK_INTERVAL_MS, "Schedule sweep", scanAndArm, { onError: timerFailure });
   // Member counts and names drift, so the folder profiles are refreshed
   // periodically rather than only at boot.
-  setInterval(
-    () => void refreshAllGuildInfo(client, { isMainGuild }),
-    PROFILE_REFRESH_MS
+  every(
+    PROFILE_REFRESH_MS,
+    "Guild profile refresh",
+    () => refreshAllGuildInfo(client, { isMainGuild }),
+    { onError: timerFailure }
   );
-  setInterval(() => void refreshAllReports(), PROFILE_REFRESH_MS);
+  every(PROFILE_REFRESH_MS, "Scope report refresh", refreshAllReports, {
+    onError: timerFailure,
+  });
 });
 
 // A server added while we're running gets its profile immediately, so an
