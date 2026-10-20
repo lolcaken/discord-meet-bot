@@ -7,10 +7,23 @@
 
 import "dotenv/config";
 import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { OAuth2Client } from "google-auth-library";
+import { setEnvValue } from "./envFile.js";
 
 const PORT = 53682; // arbitrary local port for the OAuth redirect
 const REDIRECT_URI = `http://localhost:${PORT}/oauth2callback`;
+
+// The .env that gets the token, found from this file's own location rather
+// than the working directory - a panel or an IDE may start the script from
+// anywhere, and writing the token to the wrong .env is worse than not
+// writing it at all.
+const ENV_FILE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  ".env"
+);
 
 const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
 
@@ -64,16 +77,30 @@ const server = http
       res.writeHead(200, { "Content-Type": "text/plain" });
       res.end("Success! You can close this tab and go back to your terminal.");
 
-      console.log("\n✅ Success! Add this line to your .env file:\n");
-      console.log(`GOOGLE_REFRESH_TOKEN=${tokens.refresh_token}\n`);
-
       if (!tokens.refresh_token) {
         console.log(
-          "⚠️  No refresh token was returned. This usually means you've\n" +
+          "\n⚠️  No refresh token was returned. This usually means you've\n" +
             "   already authorized this app before. Go to\n" +
             "   https://myaccount.google.com/permissions , remove access for\n" +
             "   this app, and run `npm run auth` again.\n"
         );
+        return;
+      }
+
+      // Write the token into .env rather than printing it and hoping someone
+      // copies it over the right line. A paste that goes wrong is
+      // indistinguishable from an expired token, and it has bitten this
+      // project before.
+      try {
+        setEnvValue(ENV_FILE, "GOOGLE_REFRESH_TOKEN", tokens.refresh_token);
+        console.log("\n✅ Saved to .env:\n");
+        console.log(`   ${ENV_FILE}\n`);
+        console.log("   GOOGLE_REFRESH_TOKEN has been replaced with the new one.");
+        console.log("   Nothing else in the file was touched.\n");
+      } catch (err) {
+        console.log("\n⚠️  Could not write to .env:", err.message);
+        console.log("   The token is below - paste it in yourself:\n");
+        console.log(`GOOGLE_REFRESH_TOKEN=${tokens.refresh_token}\n`);
       }
     } catch (err) {
       res.writeHead(500, { "Content-Type": "text/plain" });
