@@ -12,6 +12,7 @@ import {
 import { warmUpAuth, getSpace, endActiveConference } from "./googleMeet.js";
 import { countInside, findLiveMeeting } from "./liveMeetings.js";
 import { createCooldown } from "./cooldown.js";
+import { shouldStopWatching, PARTICIPANT_WATCH_MS } from "./participantWatch.js";
 import { initPool, takeMeeting, poolSize } from "./meetingPool.js";
 import { addSchedule, loadAllSchedules, removeSchedule } from "./scheduleStore.js";
 import { rememberSpace, latestSpace, allSpaces } from "./spaceRegistry.js";
@@ -159,7 +160,6 @@ async function safeReply(interaction, payload) {
 // sight and stays stuck at "yes" long after everyone has left.
 const COUNTER_EMOJI = "\u{1F464}"; // ??
 const PARTICIPANT_POLL_MS = 15_000;
-const PARTICIPANT_WATCH_MS = 2 * 60 * 60 * 1000;
 
 async function watchParticipants(message, spaceRef) {
   if (!message || !spaceRef) return;
@@ -181,20 +181,28 @@ async function watchParticipants(message, spaceRef) {
 
     const count = result.kind === "live" ? result.count : 0;
     const next = `${base}\n${COUNTER_EMOJI} ${count}`;
-    if (next === current) return;
-    current = next;
-    // parse: [] stops the edit re-pinging @everyone on every poll.
-    await message.edit({ content: next, allowedMentions: { parse: [] } });
+    if (next !== current) {
+      current = next;
+      // parse: [] stops the edit re-pinging @everyone on every poll.
+      await message.edit({ content: next, allowedMentions: { parse: [] } });
+    }
+    return count;
   };
 
   const startedAt = Date.now();
+  let consecutiveZero = 0;
+
   const timer = setInterval(async () => {
     if (Date.now() - startedAt > PARTICIPANT_WATCH_MS) {
       clearInterval(timer);
       return;
     }
     try {
-      await update();
+      const count = await update();
+      consecutiveZero = count === 0 ? consecutiveZero + 1 : 0;
+      if (shouldStopWatching({ elapsedMs: Date.now() - startedAt, consecutiveZero })) {
+        clearInterval(timer);
+      }
     } catch (err) {
       // A space this account can't read (wrong Google account) 403s forever,
       // so stop rather than poll for two hours. One line, not a JSON dump.
