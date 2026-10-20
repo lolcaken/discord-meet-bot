@@ -112,6 +112,50 @@ the one people are actually sitting in. If nobody's in any meeting, it says so.
 `last` is **servers only** (there's no server to search in a DM) and **type-only**
 (no `/last`).
 
+### `who`
+
+Type `who` (or use `/who`) and the bot answers who is in the call right now, right in
+the channel — the same names the counter shows on the meeting message, without having
+to go and look at it.
+
+```
+👤 3 · Alice, Bob, Charlie
+👤 5 · Alice, Bob, Charlie, Anon, Anon
+```
+
+Anyone who joins without signing in to Google has no name to show, so they are
+**Anon**. More than five people and the rest become `+3 more` — but the count is
+always the real one.
+
+`who` is **servers only**, for the same reason `last` is.
+
+### The end-of-call report
+
+When a call finishes, the bot says who was in it. It replies to the original message
+about five minutes after the last person leaves, so someone stepping out for a minute
+doesn't count as the end of the call:
+
+```
+call ended, people who was in `abc-defg-hij`
+```
+
+The embed below it lists everyone, with when they joined, when they left, and how
+long they were there. The times are Discord's own timestamps, so **each person sees
+them in their own timezone**.
+
+Two numbers, and they aren't the same: the **call's** length, and how long **each
+person** was in it. Someone who joins twenty minutes late was not there for the whole
+call, and the report says so.
+
+The names come from Google — the Meet API has no email and no Discord name, so what
+shows is the name on someone's Google account.
+
+The report is posted by a sweep that reads the calls off disk, not by the thing that
+was watching the call. That's why it still goes out if the bot restarts halfway
+through: the call was written down when it started, and the sweep finds it whichever
+boot it happens on. The one thing it can't do is report a call the bot never saw
+start.
+
 ### `roster`, `globalroster`, `globallast` — the owner's commands
 
 Three commands that see everything the bot can see, so they're the owner's alone. Anyone
@@ -183,9 +227,16 @@ updates both the file and the log immediately, so `guild.joined` and `guild.left
 ### Live participant count
 
 Every command that posts a link also watches its space and edits the message with a
-live headcount — the standing rooms included. That works because Meet exposes each
-participant's `latest_end_time`, and a null value means "hasn't left yet" — so the
+live headcount - the standing rooms included. That works because Meet exposes each
+participant's `latest_end_time`, and a null value means "hasn't left yet" - so the
 count is re-read every 15 seconds rather than latched on the first person to arrive.
+
+The count **names the people**, not just numbers them - see [`who`](#who) above for
+what that looks like and where the names come from.
+
+The counter stops on its own once the call has been empty for a few polls, so a
+link nobody joins doesn't keep the bot talking to Google for two hours.
+
 
 The standing rooms are created through this project's own OAuth token, which is what
 makes them readable: **the Meet API scopes space access per Google Cloud project, not
@@ -403,6 +454,7 @@ Edit it, restart, done. Run `npm run config` to see what the bot is actually run
 | `commands.meet` | Removes `/meet`, and stops typed `meet`/`cd`/`meet2`… working |
 | `commands.rand` | Removes `/rand` and typed `rand` |
 | `commands.last` | Stops typed `last` finding the meeting people are in |
+| `commands.who` | Removes `/who` and typed `who` |
 | `commands.schedule` | Removes `/schedule` |
 | `commands.end` | Removes `/end` |
 | `commands.servers` | Removes `/servers` |
@@ -410,6 +462,8 @@ Edit it, restart, done. Run `npm run config` to see what the bot is actually run
 | `commands.giverole` | Removes `/giverole`, so the bot can't hand out roles |
 | `features.standingRooms` | The per-server fixed rooms; typed `meet` falls back to a random link |
 | `features.participantCounter` | The live `👤` headcount under a meeting link |
+| `features.liveNames` | The headcount names the people instead of just counting them |
+| `features.callRecap` | No end-of-call report of who was in the call |
 | `features.webhookLogging` | Nothing is posted to the log webhook (the file log carries on) |
 | `features.schedules` | No timers are armed; scheduled meetings never fire |
 | `features.inventory` | The server inventory isn't written to `data/guilds.json` |

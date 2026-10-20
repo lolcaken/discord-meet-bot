@@ -85,7 +85,11 @@ export async function handleTypedRoom(interaction, slotKey) {
       // matches what /meet would have done in the same place.
       const fresh = await takeMeeting();
       const message = await safeReply(interaction, meetPost(fresh.meetingUri));
-      watchParticipants(message, fresh.name);
+      watchParticipants(message, fresh.name, {
+        code: fresh.meetingCode,
+        uri: fresh.meetingUri,
+        scope: scopeOf(interaction),
+      });
 
       await rememberSpace(scopeOf(interaction), {
         name: fresh.name,
@@ -109,7 +113,11 @@ export async function handleTypedRoom(interaction, slotKey) {
     // Live count. Every room is minted through this project's own token, so
     // the Meet API lets us read the space and count who's in it. The watch
     // logs one line and stops if a read ever fails.
-    watchParticipants(message, `spaces/${code}`);
+    watchParticipants(message, `spaces/${code}`, {
+      code,
+      uri: `https://meet.google.com/${code}`,
+      scope: scopeOf(interaction),
+    });
 
     // Registered too, so a bare /end in this channel ends the room people
     // are actually sitting in rather than the last /meet link. The

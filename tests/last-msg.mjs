@@ -58,7 +58,7 @@ check("the counter emoji still exists for the watcher",
 
 say("\n--- the counter is live, added by the shared watcher ---");
 const handler = /export async function handleLast\(interaction\) \{[\s\S]*?\n\}/.exec(lastSrc)[0];
-check("hands the message to watchParticipants", /watchParticipants\(message, entry\.name\)/.test(handler), true);
+check("hands the message to watchParticipants", /watchParticipants\(message, entry\.name/.test(handler), true);
 check("posts via meetPost with the label",
   /meetPost\([\s\S]*?LATEST_LABEL\)/.test(handler), true);
 check("the label is passed as a constant", handler.includes("LATEST_LABEL"), true);

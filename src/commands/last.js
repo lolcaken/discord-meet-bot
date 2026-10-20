@@ -41,7 +41,11 @@ export async function handleLast(interaction) {
       interaction,
       meetPost(entry.uri ?? `https://meet.google.com/${entry.code}`, LATEST_LABEL)
     );
-    watchParticipants(message, entry.name);
+    watchParticipants(message, entry.name, {
+      code: entry.code ?? null,
+      uri: entry.uri ?? null,
+      scope: scopeOf(interaction),
+    });
 
     await logEvent("info", "last.posted", {
       ...where(interaction),

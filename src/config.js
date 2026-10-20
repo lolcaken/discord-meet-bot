@@ -44,6 +44,8 @@ const DEFAULTS = {
     // Whether the live counter names the people in the call, rather than
     // just counting them.
     liveNames: true,
+    // Whether the bot posts a report of who was in a call once it ends.
+    callRecap: true,
     webhookLogging: true,
     schedules: true,
     inventory: true,

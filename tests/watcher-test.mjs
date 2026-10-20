@@ -42,6 +42,8 @@ const makeMessage = () => {
   return {
     edits,
     message: {
+      id: "msg-1",
+      channelId: "chan-A",
       content: BASE,
       async edit({ content }) {
         edits.push(content);
@@ -141,6 +143,49 @@ say("\n=== stop() really stops it ===");
   const count = m.edits.length;
   await sleep(40);
   check("no more edits after stop", m.edits.length, count);
+}
+
+say("\n=== the watcher remembers the call ===");
+{
+  // The end-of-call report is posted by a sweep that reads the calls on
+  // disk, so the watcher has to write the call down the first time it sees
+  // it live - and only once, however many times it polls afterwards.
+  const m = makeMessage();
+  const recorded = [];
+  const watcher = watchParticipants(m.message, "spaces/abc", {
+    intervalMs: 5,
+    inspect: async () => liveResult([alice]),
+    code: "abc-defg-hij",
+    uri: "https://meet.google.com/abc-defg-hij",
+    scope: { guildId: "111111111111111111" },
+    record: async (scope, call) => { recorded.push({ scope, call }); },
+  });
+  await sleep(40);
+  watcher.stop();
+
+  check("it recorded the call", recorded.length, 1);
+  check("the conference id is there", recorded[0].call.conferenceId, "conferenceRecords/abc");
+  check("the code is there", recorded[0].call.code, "abc-defg-hij");
+  check("the link is there", recorded[0].call.uri, "https://meet.google.com/abc-defg-hij");
+  check("the channel is there", recorded[0].call.channelId, "chan-A");
+  check("the message is there", recorded[0].call.messageId, "msg-1");
+  check("the scope is there", recorded[0].scope.guildId, "111111111111111111");
+}
+
+say("\n=== a call that never starts is not recorded ===");
+{
+  const m = makeMessage();
+  const recorded = [];
+  const watcher = watchParticipants(m.message, "spaces/abc", {
+    intervalMs: 5,
+    inspect: async () => ({ kind: "empty", count: 0, participants: [], conferenceRecord: null }),
+    code: "abc-defg-hij",
+    scope: { guildId: "111111111111111111" },
+    record: async (scope, call) => { recorded.push({ scope, call }); },
+  });
+  await sleep(30);
+  watcher.stop();
+  check("it recorded nothing", recorded.length, 0);
 }
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);

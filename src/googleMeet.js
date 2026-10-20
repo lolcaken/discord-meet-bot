@@ -129,9 +129,24 @@ async function call(url, init = {}) {
 }
 
 /**
+ * Reads a conference record - one call, past or present.
+ *
+ * A conference record outlives the call: it has `startTime`, and `endTime`
+ * once the call is over (null while it is still running). That is what tells
+ * the bot a call has finished, which is how it knows to post the report.
+ */
+export async function getConferenceRecord(name) {
+  return call(`https://meet.googleapis.com/v2/${name}`);
+}
+
+/**
  * Participants of one conference. `activeOnly` keeps just the people still in
  * the call — the API treats a null `latest_end_time` as "hasn't left", which
  * is the only genuinely live presence signal it exposes.
+ *
+ * With `activeOnly` false it returns everyone who was in the call, each with
+ * when they first joined and when they left for the last time. That is the
+ * attendance list the end-of-call report is built from.
  */
 export async function listParticipants(conferenceName, { activeOnly = false, pageSize = 250 } = {}) {
   const query = new URLSearchParams({ pageSize: String(pageSize) });

@@ -47,7 +47,7 @@ check("roomCodeFor returns null with no guild",
 check("null code no longer returns silently", textBranch.includes("if (!code) return;"), false);
 check("DM fallback mints a pooled link", textBranch.includes("const fresh = await takeMeeting()"), true);
 check("DM fallback posts the link", textBranch.includes("meetPost(fresh.meetingUri)"), true);
-check("DM fallback starts the live count", textBranch.includes("watchParticipants(message, fresh.name)"), true);
+check("DM fallback starts the live count", textBranch.includes("watchParticipants(message, fresh.name"), true);
 check("DM fallback records the space for /end", textBranch.includes("rememberSpace"), true);
 check("guild path still posts a room", textBranch.includes("code = await roomCodeFor"), true);
 

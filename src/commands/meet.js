@@ -41,7 +41,11 @@ export async function handleMeet(interaction) {
 
     const message = await interaction.editReply(meetPost(space.meetingUri));
 
-    watchParticipants(message, space.name);
+    watchParticipants(message, space.name, {
+      code: space.meetingCode,
+      uri: space.meetingUri,
+      scope: scopeOf(interaction),
+    });
 
     await rememberSpace(scopeOf(interaction), {
       name: space.name,
@@ -84,7 +88,11 @@ export async function handleRand(interaction) {
     const space = await takeMeetingWithCooldown(interaction);
     if (!space) return; // cooling down; already replied
     const message = await interaction.editReply(meetPost(space.meetingUri));
-    watchParticipants(message, space.name);
+    watchParticipants(message, space.name, {
+      code: space.meetingCode,
+      uri: space.meetingUri,
+      scope: scopeOf(interaction),
+    });
 
     await rememberSpace(scopeOf(interaction), {
       name: space.name,

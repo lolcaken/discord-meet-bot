@@ -24,6 +24,7 @@
     "standingRooms": true,
     "participantCounter": true,
     "liveNames": true,
+    "callRecap": true,
     "webhookLogging": true,
     "schedules": true,
     "inventory": true

@@ -29,6 +29,7 @@ import {
 import { safeReply } from "./reply.js";
 import { MEET_COOLDOWN_S } from "./cooldowns.js";
 import { scanAndArm } from "./scheduler.js";
+import { sweepCalls } from "./callSweeper.js";
 import { handleLast } from "./commands/last.js";
 import { handleOwnerOnly } from "./commands/owner.js";
 import { handleServers } from "./commands/servers.js";
@@ -96,6 +97,7 @@ function timerFailure(label, err) {
 }
 
 const RECHECK_INTERVAL_MS = 60_000; // re-scan schedules every minute
+const CALL_SWEEP_MS = 60_000; // look for calls that have ended
 const PROFILE_REFRESH_MS = 6 * 60 * 60 * 1000; // keep data-folder profiles current
 
 const client = new Client({
@@ -235,6 +237,17 @@ client.once("ready", async () => {
   });
 
   every(RECHECK_INTERVAL_MS, "Schedule sweep", scanAndArm, { onError: timerFailure });
+  // The end-of-call report. The calls are on disk, so this also catches any
+  // that ended while the bot was down - which is why it runs once at boot as
+  // well as on a timer.
+  if (featureEnabled("callRecap")) {
+    await sweepCalls({ client }).catch((err) => {
+      console.error("Call sweep failed:", err?.message ?? err);
+    });
+    every(CALL_SWEEP_MS, "Call sweep", () => sweepCalls({ client }), {
+      onError: timerFailure,
+    });
+  }
   // Member counts and names drift, so the folder profiles are refreshed
   // periodically rather than only at boot.
   every(
