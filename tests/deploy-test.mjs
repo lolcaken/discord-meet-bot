@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The slash-command registration, without touching Discord.
  *
  * The REST call is stubbed, so this checks the parts that actually matter

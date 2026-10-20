@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The per-server data layout: scoping, isolation between servers, traversal
  * safety, and the legacy migration. Runs against a throwaway DATA_DIR.
  */

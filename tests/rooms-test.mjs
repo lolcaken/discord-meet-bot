@@ -1,4 +1,4 @@
-﻿/**
+/**
  * rooms.json is the source of truth: editing it must change what `meet`
  * returns, with no restart and no cached copy.
  */

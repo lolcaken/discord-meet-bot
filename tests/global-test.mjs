@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The global commands' logic, against a fake Meet API.
  *
  * The point of `last` and `globallast` is finding a meeting that actually has

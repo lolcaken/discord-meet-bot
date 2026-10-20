@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The `last` command's two outcomes, built from the real source so the exact
  * strings the bot will post are checked.
  */
@@ -16,14 +16,19 @@ const check = (label, got, want) => {
 
 const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const liveSrc = readFileSync(new URL("../src/liveMeetings.js", import.meta.url), "utf8");
+// The post shape and the `last` handler each have their own module now.
+const postSrc = readFileSync(new URL("../src/meetPost.js", import.meta.url), "utf8");
+const lastSrc = readFileSync(new URL("../src/commands/last.js", import.meta.url), "utf8");
+const watchSrc = readFileSync(new URL("../src/watchParticipants.js", import.meta.url), "utf8");
 
 say("--- `last` is a meet post plus one quiet label line ---");
-const meetPostSrc = /const meetPost = \(uri, label\) => \(\{[\s\S]*?\n\}\);/.exec(src)[0];
-// Build the payload by running the real meetPost source.
+const meetPostSrc = /export const meetPost = \(uri, label\) => \(\{[\s\S]*?\n\}\);/.exec(postSrc)[0];
+// Build the payload by running the real meetPost source. The `export` keyword
+// is dropped, because a Function body is not a module.
 const evalMeetPost = (uri, label) =>
-  new Function("uri", "label", `${meetPostSrc}\nreturn meetPost(uri, label);`)(uri, label);
+  new Function("uri", "label", `${meetPostSrc.replace("export ", "")}\nreturn meetPost(uri, label);`)(uri, label);
 
-const label = /const LATEST_LABEL = "([^"]+)"/.exec(src)[1];
+const label = /export const LATEST_LABEL = "([^"]+)"/.exec(postSrc)[1];
 const plain = evalMeetPost("https://meet.google.com/abc-defg-hij");
 const tagged = evalMeetPost("https://meet.google.com/abc-defg-hij", label);
 
@@ -48,10 +53,10 @@ const glyph = /\p{Extended_Pictographic}/u;
 check("the label is plain text", glyph.test(label), false);
 check("no emoji anywhere in the last post", glyph.test(tagged.content), false);
 check("the counter emoji still exists for the watcher",
-  /const COUNTER_EMOJI = "\\u\{1F464\}"/.test(src), true);
+  /const COUNTER_EMOJI = "\\u\{1F464\}"/.test(watchSrc), true);
 
 say("\n--- the counter is live, added by the shared watcher ---");
-const handler = /async function handleLast\(interaction\) \{[\s\S]*?\n\}/.exec(src)[0];
+const handler = /export async function handleLast\(interaction\) \{[\s\S]*?\n\}/.exec(lastSrc)[0];
 check("hands the message to watchParticipants", /watchParticipants\(message, entry\.name\)/.test(handler), true);
 check("posts via meetPost with the label",
   /meetPost\([\s\S]*?LATEST_LABEL\)/.test(handler), true);
@@ -68,24 +73,29 @@ check("skips unreadable spaces", handler.includes("unreadable"), true);
 check("stops at the first one with people", liveSrc.includes('if (result.kind === "live")'), true);
 check("scans every meeting in the server", handler.includes("await allSpaces(scope)"), true);
 check("the scan is bounded", /CHECK_PER_GUILD = 8/.test(liveSrc), true);
-check("no channel preference remains", /recentSpaces/.test(src), false);
+check("no channel preference remains", /recentSpaces/.test(lastSrc), false);
 check("has its own cooldown gate", handler.includes("cooldowns.last.remaining"), true);
 check("logs when it finds one", handler.includes("last.posted"), true);
 check("logs when it doesn't", handler.includes("last.empty"), true);
 
 say("\n--- empty case ---");
-check('says exactly "No people active rn lol"', src.includes('"No people active rn lol"'), true);
+check('says exactly "No people active rn lol"', lastSrc.includes('"No people active rn lol"'), true);
 
 say("\n--- the other four paths are untouched ---");
-const others = src.match(/meetPost\((?!entry\.uri)[^)]*\)/g) || [];
+// The call sites live in the command modules now; only `last` passes a label.
+const allCmd = ["meet.js", "room.js"]
+  .map((f) => readFileSync(new URL(`../src/commands/${f}`, import.meta.url), "utf8"))
+  .join("\n");
+const others = allCmd.match(/meetPost\((?!entry\.uri)[^)]*\)/g) || [];
 check("four call sites pass no label", others.length, 4);
 check("no emoji crept into any meet post", glyph.test(plain.content), false);
 
 say("\n--- wired into the typed path ---");
+const routesSrc = readFileSync(new URL("../src/routes.js", import.meta.url), "utf8");
 check("parser knows the word", /"last"/.test(readFileSync(new URL("../src/textCommands.js", import.meta.url), "utf8")), true);
 check("dispatched before the meet regex",
-  src.indexOf('if (name === "last")') < src.indexOf("const slot = /^meet"), true);
-check("returns after handling", /if \(name === "last"\) \{\s*await handleLast\(interaction\);\s*return;/.test(src), true);
+  routesSrc.indexOf('if (name === "last")') < routesSrc.indexOf("const room = ROOM.exec(name)"), true);
+check("returns after handling", /if \(name === "last"\) return \{ handler: "last" \};/.test(routesSrc), true);
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);
 process.exitCode = fail ? 1 : 0;

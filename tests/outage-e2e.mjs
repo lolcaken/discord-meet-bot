@@ -1,4 +1,4 @@
-﻿/**
+/**
  * End-to-end: a bot whose Discord gateway refuses connections must stay
  * alive, say so once, and stay quiet after that.
  *

@@ -1,4 +1,4 @@
-﻿import { parseTextCommand } from "../src/textCommands.js";
+import { parseTextCommand } from "../src/textCommands.js";
 import { PRELOADED_MEETS } from "../src/preloadedMeets.js";
 import { readFileSync, writeFileSync } from "node:fs";
 

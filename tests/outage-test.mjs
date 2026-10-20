@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Outage reporting: a connection error should produce one clear line, a real
  * bug should always be printed, and neither should be silently swallowed.
  */
@@ -17,7 +17,7 @@ const check = (label, got, want) => {
 const idx = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 
 say("--- reportCrash exists and is wired to both handlers ---");
-check("isTransient imported", idx.includes('import { withRetry, isTransient } from "./retry.js";'), true);
+check("isTransient imported", /isTransient/.test(idx), true);
 check("unhandledRejection -> reportCrash", /process\.on\("unhandledRejection", reportCrash\)/.test(idx), true);
 check("uncaughtException  -> reportCrash", /process\.on\("uncaughtException", reportCrash\)/.test(idx), true);
 

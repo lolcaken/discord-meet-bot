@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The per-folder JSON: server identity, derived stats, and errorlog.json.
  * Runs against a throwaway DATA_DIR.
  */

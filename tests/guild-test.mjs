@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Multi-guild behaviour, executed against the real functions sliced out of
  * src/index.js: the permission table and room resolution.
  */
@@ -9,6 +9,9 @@ const out = [];
 const say = (s) => { out.push(s); writeFileSync(new URL("guild-test.txt", import.meta.url), out.join("\n") + "\n", "utf8"); };
 
 const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+// The permission table and the room resolver each live in their own module now.
+const contextSrc = readFileSync(new URL("../src/context.js", import.meta.url), "utf8");
+const roomSrc = readFileSync(new URL("../src/commands/room.js", import.meta.url), "utf8");
 const MAIN = "1550540829112795187";
 const OTHER = "999888777666555444";
 const DM = null;
@@ -21,8 +24,8 @@ const check = (label, got, want) => {
 };
 
 // ---- permission table, lifted from the real source ----
-const srcMainOnly = /\nconst MAIN_ONLY = new Set\(\[([^\]]*)\]\);/.exec(src);
-const srcGuildOnly = /\nconst GUILD_ONLY = new Set\(\[([^\]]*)\]\);/.exec(src);
+const srcMainOnly = /const MAIN_ONLY = new Set\(\[([^\]]*)\]\);/.exec(contextSrc);
+const srcGuildOnly = /const GUILD_ONLY = new Set\(\[([^\]]*)\]\);/.exec(contextSrc);
 const parseSet = (m) => (m ? m[1].split(",").map((s) => s.trim().replace(/"/g, "")).filter(Boolean) : []);
 const MAIN_ONLY = parseSet(srcMainOnly);
 const GUILD_ONLY = parseSet(srcGuildOnly);
@@ -51,7 +54,7 @@ const codes = [...preloaded.matchAll(/^\s*\d:\s*"([a-z0-9-]+)"/gm)].map((m) => m
 say(`\npreloaded codes in source: ${codes.length} (${codes.join(", ")})`);
 check("main guild has 4 rooms", codes.length, 4);
 
-const roomBlock = /async function roomCodeFor[\s\S]*?\n}/.exec(src)[0];
+const roomBlock = /export async function roomCodeFor[\s\S]*?\n}/.exec(roomSrc)[0];
 say("\nroomCodeFor reads the data folder for every guild: " +
   roomBlock.includes("resolveGuildRoom"));
 say("roomCodeFor seeds the main guild only: " +

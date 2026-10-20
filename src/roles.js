@@ -1,4 +1,4 @@
-﻿import { PermissionsBitField, REST, Routes } from "discord.js";
+import { PermissionsBitField, REST, Routes } from "discord.js";
 import { isOwner } from "./owner.js";
 import { logEvent } from "./logger.js";
 

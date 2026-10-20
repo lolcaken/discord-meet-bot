@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Runs every suite in this folder and reports the result.
  *
  * The suites are independent files rather than one big one, so a failure

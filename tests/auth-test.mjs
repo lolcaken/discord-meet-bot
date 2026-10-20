@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The google-auth-library 9 -> 11 major bump must not have broken auth.
  * Exercises every API this project uses against the live Meet API.
  */

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The webhook queue's whole reason for existing is that the old code dropped
  * log lines whenever Discord rate-limited it. These tests drive the queue with
  * a fake fetch and assert nothing is lost, nothing bursts, and terminal

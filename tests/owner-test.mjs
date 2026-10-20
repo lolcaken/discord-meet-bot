@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The owner's commands and the gate that keeps them owner's-only.
  *
  * The gate is the important part: these commands expose every server the bot
@@ -58,8 +58,12 @@ check("global roster is not confused with roster",
 
 say("\n--- the new words are owner-gated in the handler ---");
 const src = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8"));
+// The owner handler and the `last` handler each have their own module now.
+const ownerSrc = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/commands/owner.js", import.meta.url), "utf8"));
+const lastSrc = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/commands/last.js", import.meta.url), "utf8"));
+const routesSrc = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/routes.js", import.meta.url), "utf8"));
 
-const handler = /async function handleOwnerOnly\(interaction, kind\) \{[\s\S]*?\n\}/.exec(src)?.[0] ?? "";
+const handler = /export async function handleOwnerOnly\(interaction, kind\) \{[\s\S]*?\n\}/.exec(ownerSrc)?.[0] ?? "";
 check("there is an owner handler", handler.length > 0, true);
 check("it checks isOwner", handler.includes("isOwner(interaction.user?.id)"), true);
 check("it replies with the owner-only message", handler.includes("OWNER_ONLY_MESSAGE"), true);
@@ -69,11 +73,11 @@ check("it refuses BEFORE doing any work",
 check("roster is handled", handler.includes('kind === "globalroster"') && handler.includes('kind === "globallast"'), true);
 
 say("\n--- all three words route to the owner handler ---");
-check("typed roster", /name === "roster" \|\| name === "globalroster" \|\| name === "globallast"/.test(src), true);
+check("typed roster",
+  /OWNER_COMMANDS\.includes\(name\)/.test(routesSrc) && routesSrc.includes('"roster", "globalroster", "globallast"'), true);
 check("slash roster",
-  /interaction\.commandName === "roster"/.test(src) &&
-  /interaction\.commandName === "globalroster"/.test(src) &&
-  /interaction\.commandName === "globallast"/.test(src), true);
+  /OWNER_COMMANDS\.includes\(name\)/.test(routesSrc) &&
+  /if \(name === "meet"\)[\s\S]*OWNER_COMMANDS\.includes\(name\)/.test(routesSrc), true);
 
 say("\n--- the slash commands are hidden from everyone else ---");
 const deploy = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/deploy-commands.js", import.meta.url), "utf8"));
@@ -85,9 +89,9 @@ for (const name of ["roster", "globalroster", "globallast"]) {
 }
 
 say("\n--- `last` now scans every meeting in the server ---");
-check("last uses allSpaces", /const candidates = await allSpaces\(scope\)/.test(src), true);
-check("there is no scan limit left", !/LAST_SCAN_LIMIT/.test(src), true);
-check("no channel preference remains", !/recentSpaces/.test(src), true);
+check("last uses allSpaces", /const candidates = await allSpaces\(scope\)/.test(lastSrc), true);
+check("there is no scan limit left", !/LAST_SCAN_LIMIT/.test(lastSrc), true);
+check("no channel preference remains", !/recentSpaces/.test(lastSrc), true);
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);
 process.exitCode = fail ? 1 : 0;

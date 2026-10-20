@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The /end identifier bug, exercised for real.
  *
  * Before the fix, /end code:ggv-nove-xkr built "spaces/ggv-nove-xkr" and

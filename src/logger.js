@@ -60,9 +60,14 @@ async function writeErrorFile(level, event, data) {
     }
     const entry = { ts: new Date().toISOString(), event, ...data };
     const next = [entry, ...existing].slice(0, MAX_ERRORS);
-    const tmp = `${ERROR_FILE}.tmp`;
+    // Each write gets its own temp file. Two errors logged at the same time -
+    // which happens whenever several Meet calls fail together - would
+    // otherwise race on one temp file, and the second rename would fail and
+    // lose the record.
+    const tmp = `${ERROR_FILE}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     await writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
     await rename(tmp, ERROR_FILE);
+    return;
   } catch (err) {
     console.error("Failed to write errorlog.json:", err.message);
   }

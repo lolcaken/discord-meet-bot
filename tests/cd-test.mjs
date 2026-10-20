@@ -1,4 +1,4 @@
-﻿/**
+/**
  * End-to-end check that typed `cd` lands on the hardcoded link, using the real
  * parser and the real slot regex taken out of src/index.js.
  */
@@ -10,8 +10,8 @@ const out = [];
 const say = (s) => { out.push(s); writeFileSync(new URL("cd-test.txt", import.meta.url), out.join("\n") + "\n", "utf8"); };
 
 // The real regex from the shipped handler, not a re-implementation.
-const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
-const m = /const slot = (\/\^meet.*?\/[a-z]*)\.exec\(name\)/.exec(src);
+const src = readFileSync(new URL("../src/routes.js", import.meta.url), "utf8");
+const m = /const ROOM = (\/\^meet.*?\/[a-z]*);/.exec(src);
 const slotRe = new RegExp(m[1].slice(1, -1));
 say(`handler slot regex: ${m[1]}\n`);
 

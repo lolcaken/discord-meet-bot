@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The inventory is what answers "which servers is the bot in" after a wipe, so
  * it is tested against a fake client and a real data directory: folders are
  * created, the main guild's rooms are restored from source, and hand-edited

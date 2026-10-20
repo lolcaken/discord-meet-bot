@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Why the bot died with exit code 0, and that the watchdog prevents it.
  *
  * Reproduces the shape: every long-lived timer registered inside the gateway's

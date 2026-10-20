@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Plain-text commands for servers: `cd` (or `meet`), `meet2`…`meetN`, `rand`
  * and `last`.
  *

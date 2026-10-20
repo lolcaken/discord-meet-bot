@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The real regression guard for the bad-request bug: an interaction for a
  * command no branch handles must still get a reply.
  *
@@ -11,6 +11,7 @@
  * so no Discord connection or Google credentials are needed.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { routeFor } from "../src/routes.js";
 
 const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const out = [];
@@ -57,16 +58,18 @@ const build = new Function(
   const {
     isMainGuild, MAIN_GUILD_ID, PRELOADED_MEETS, handleLast, handleServers,
     safeReply, logEvent, logFailure, logDenied, logBlocked, logMeetCreated,
-    logScheduled, logEnded, logReady, secondsLeft, cooldownRemaining,
-    markPosted, scopeOf, where, resolveGuildRoom, getOrCreateGuildRoom,
+    logScheduled, logEnded, logReady, secondsLeft,
+    scopeOf, where, resolveGuildRoom, getOrCreateGuildRoom,
     meetPost, watchParticipants, rememberSpace, latestSpace, allSpaces,
     liveMeetingsEverywhere, rosterEverywhere, renderRoster, renderLiveMeetings,
     isOwner, OWNER_ONLY_MESSAGE, handleOwnerOnly,
     commandEnabled, featureEnabled, limit,
-    getSpace, listParticipants, endActiveConference, takeMeetingWithCooldown,
+    getSpace, endActiveConference, takeMeetingWithCooldown,
     resolveSpace, rebuildInventory, renderInventory, apiHint, NO_MEETING,
     checkAllowed, MAX_SCHEDULE_MINUTES, describeScope,
     logCommand, roomCodeFor, fireSchedule,
+    routeFor, handleMeet, handleRand, handleTypedRoom,
+    handleTypedGiveRole, handleSlashGiveRole, handleSchedule, handleEnd,
   } = deps;
   ${fnSrc}
   return handleCommand;
@@ -87,7 +90,7 @@ const deps = {
   safeReply: async (i, p) => { i.reply(p); },
   logEvent: noop, logFailure: (d) => { errors.push(d); }, logDenied: noop, logBlocked: noop,
   logMeetCreated: noop, logScheduled: noop, logEnded: noop, logReady: noop,
-  secondsLeft: () => "5", cooldownRemaining: () => 0, markPosted: noop,
+  secondsLeft: () => "5",
   scopeOf: () => ({ guildId: "1550540829112795187" }), where: () => ({}),
   resolveGuildRoom: noop, getOrCreateGuildRoom: noop, meetPost: () => ({}),
   watchParticipants: noop, rememberSpace: noop, latestSpace: noop, allSpaces: noop,
@@ -96,11 +99,16 @@ const deps = {
   isOwner: () => false, OWNER_ONLY_MESSAGE: "owner only",
   // Every command is on by default, so the tests exercise the normal path.
   commandEnabled: () => true, featureEnabled: () => true, limit: () => 5,
-  getSpace: noop, listParticipants: noop, endActiveConference: noop,
+  getSpace: noop, endActiveConference: noop,
   takeMeetingWithCooldown: noop, resolveSpace: noop,
   rebuildInventory: noop, renderInventory: () => "", apiHint: () => "", NO_MEETING: "",
   checkAllowed: noop, MAX_SCHEDULE_MINUTES: 10080, describeScope: async () => {},
   logCommand: noop, roomCodeFor: () => null, fireSchedule: noop,
+  // The real routing table, so the test exercises the shipped ordering.
+  routeFor: (name, isText) => routeFor(name, isText),
+  handleMeet: noop, handleRand: noop, handleTypedRoom: noop,
+  handleTypedGiveRole: noop, handleSlashGiveRole: noop,
+  handleSchedule: noop, handleEnd: noop,
 };
 
 let handleCommand;

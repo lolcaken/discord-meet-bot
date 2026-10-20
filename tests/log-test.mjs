@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Exercise the real logger against a throwaway log file, checking the envelope,
  * rotation trigger, and that nothing throws when the webhook is unusable.
  */

@@ -1,4 +1,4 @@
-﻿import { parseTextCommand } from "../src/textCommands.js";
+import { parseTextCommand } from "../src/textCommands.js";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

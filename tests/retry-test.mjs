@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Retry behaviour across both upstreams: Google (429s, connect timeouts) and
  * Cloudflare-fronted Discord (refused connections).
  *
@@ -78,14 +78,16 @@ check("createOpenMeetSpace retries", /createOpenMeetSpace[\s\S]{0,200}withRetry/
 check("call() retries", /async function call[\s\S]{0,200}withRetry/.test(meetSrc), true);
 
 say("\n--- Discord replies retry and get logged ---");
-const helper = /async function safeReply[\s\S]*?\n\}/.exec(idxSrc)[0];
+// safeReply has its own module now.
+const replySrc = readFileSync(new URL("../src/reply.js", import.meta.url), "utf8");
+const helper = /export async function safeReply[\s\S]*?\n\}/.exec(replySrc)[0];
 check("safeReply uses withRetry", helper.includes("withRetry("), true);
-check("still never throws", helper.includes("return undefined"), true);
+check("still never throws", helper.includes("return null"), true);
 check("failure is logged, not just printed", helper.includes("logFailure("), true);
 check("failure is attributed", helper.includes("discord.reply"), true);
 
 say("\n--- the pool heals instead of waiting for a user ---");
-check("heal scheduled on a short pool", /if \(ready < POOL_SIZE\)/.test(poolSrc), true);
+check("heal scheduled on a short pool", /if \(ready < size\)/.test(poolSrc), true);
 check("heal retries a few times", /scheduleHeal\(attemptsLeft - 1\)/.test(poolSrc), true);
 check("heal stops once full", /if \(deficit <= 0\) return;/.test(poolSrc), true);
 check("heal timer is unref'd", /healTimer\.unref\?\.\(\)/.test(poolSrc), true);

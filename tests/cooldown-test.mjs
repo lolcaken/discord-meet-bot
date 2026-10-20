@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Cooldown gate behaviour, executed against src/cooldown.js.
  *
  * Each gate used to be a bare Map and two functions inside index.js. They are
