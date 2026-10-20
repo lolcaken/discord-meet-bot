@@ -117,6 +117,15 @@ const ALL_COMMANDS = [
     .setContexts(CONTEXTS)
     .toJSON(),
 
+  // Who is in the call right now. Guild-only, because there is no server to
+  // look in from a DM.
+  new SlashCommandBuilder()
+    .setName("who")
+    .setDescription("Who is in the call right now")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .toJSON(),
+
   // Deliberately guild-only and not user-installable: it names every server
   // the bot is in, which isn't something to expose in a DM or to a user install.
   new SlashCommandBuilder()

@@ -69,8 +69,8 @@ const unknown = [...new Set(typed)].filter((n) => !KNOWN_TYPED.has(n) && !comman
 check("no invented commands in the table", unknown, []);
 
 say("\n=== the README says the same thing the code does ===");
-check("there are 9 registered commands", commands.length, 9);
-check("the table has 12 rows", rows.length, 12);
+check("there are 10 registered commands", commands.length, 10);
+check("the table has 13 rows", rows.length, 13);
 check("`last` is typed-only, with no slash form",
   table.includes("| `last` | — |"), true);
 

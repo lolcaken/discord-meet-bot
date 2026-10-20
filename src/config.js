@@ -29,6 +29,7 @@ const DEFAULTS = {
     meet: true,
     rand: true,
     last: true,
+    who: true,
     schedule: true,
     end: true,
     servers: true,
@@ -40,6 +41,9 @@ const DEFAULTS = {
   features: {
     standingRooms: true,
     participantCounter: true,
+    // Whether the live counter names the people in the call, rather than
+    // just counting them.
+    liveNames: true,
     webhookLogging: true,
     schedules: true,
     inventory: true,

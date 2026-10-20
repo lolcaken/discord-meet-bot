@@ -42,17 +42,20 @@ const fakeApi = ({ space, participants, spaceThrows = false, listThrows = false 
   },
 });
 
+const alice = { signedinUser: { user: "users/1", displayName: "Alice Smith" } };
+const anon = { anonymousUser: { displayName: "" } };
+
 check("two people in the call",
-  await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [{}, {}] })),
-  { kind: "live", count: 2 });
+  await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [alice, anon] })),
+  { kind: "live", count: 2, participants: [alice, anon], conferenceRecord: "conferenceRecords/a" });
 
 check("call is live but empty",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [] })),
-  { kind: "empty" });
+  { kind: "empty", count: 0, participants: [], conferenceRecord: "conferenceRecords/a" });
 
 check("nobody ever joined",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith(null), participants: [] })),
-  { kind: "empty" });
+  { kind: "empty", count: 0, participants: [], conferenceRecord: null });
 
 const unreadableSpace = await countInside({ name: "spaces/aaa" }, fakeApi({ spaceThrows: true }));
 check("a space we can't read is unreadable", unreadableSpace.kind, "unreadable");
@@ -77,19 +80,22 @@ const entries = [entry("one"), entry("two"), entry("three"), entry("four")];
 const { inspect, seen } = scripted({
   one: { kind: "unreadable" },
   two: { kind: "empty" },
-  three: { kind: "live", count: 7 },
-  four: { kind: "live", count: 9 },
+  three: { kind: "live", count: 7, participants: [alice, anon], conferenceRecord: "conferenceRecords/three" },
+  four: { kind: "live", count: 9, participants: [], conferenceRecord: "conferenceRecords/four" },
 });
 
 const found = await findLiveMeeting(entries, { inspect });
 check("the first live meeting wins", found.entry?.code, "three");
 check("its count comes back", found.count, 7);
+check("its participants come back", found.participants, [alice, anon]);
+check("its conference id comes back", found.conferenceRecord, "conferenceRecords/three");
 check("it stops as soon as it finds one", seen, ["one", "two", "three"]);
 check("unreadable spaces are counted", found.unreadable, 1);
 check("checked spaces are counted", found.checked, 3);
 
 const none = await findLiveMeeting(entries, { inspect: async () => ({ kind: "empty" }) });
 check("nothing live returns no entry", none.entry, null);
+check("nothing live returns no participants", none.participants, []);
 
 say("\n=== the scan is bounded ===");
 

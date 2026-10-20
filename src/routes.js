@@ -53,6 +53,9 @@ export function routeFor(name, isText) {
     // arguments don't fit the slash-command option shape.
     if (name === "giverole") return { handler: "giveRole" };
 
+    // `who` answers "who is in the call right now", in the channel.
+    if (name === "who") return { handler: "who" };
+
     // Matched on the word, not merely "is it text": a typed `rand` is also a
     // text command, and it must fall through to its own random branch.
     const room = ROOM.exec(name);
@@ -64,6 +67,7 @@ export function routeFor(name, isText) {
   if (name === "servers") return { handler: "servers" };
   if (OWNER_COMMANDS.includes(name)) return { handler: "owner" };
   if (name === "giverole") return { handler: "giveRole" };
+  if (name === "who") return { handler: "who" };
   if (name === "schedule") return { handler: "schedule" };
   if (name === "end") return { handler: "end" };
 

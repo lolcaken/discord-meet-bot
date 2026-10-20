@@ -10,6 +10,7 @@
     "meet": true,
     "rand": true,
     "last": true,
+    "who": true,
     "schedule": true,
     "end": true,
     "servers": true,
@@ -22,6 +23,7 @@
   "features": {
     "standingRooms": true,
     "participantCounter": true,
+    "liveNames": true,
     "webhookLogging": true,
     "schedules": true,
     "inventory": true

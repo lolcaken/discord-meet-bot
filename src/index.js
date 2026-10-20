@@ -33,6 +33,7 @@ import { handleLast } from "./commands/last.js";
 import { handleOwnerOnly } from "./commands/owner.js";
 import { handleServers } from "./commands/servers.js";
 import { handleTypedGiveRole, handleSlashGiveRole } from "./commands/giverole.js";
+import { handleWho } from "./commands/who.js";
 import { handleMeet, handleRand } from "./commands/meet.js";
 import { handleTypedRoom } from "./commands/room.js";
 import { handleSchedule } from "./commands/schedule.js";
@@ -386,6 +387,8 @@ async function runRoute(route, interaction) {
       return interaction.isTextCommand
         ? handleTypedGiveRole(interaction)
         : handleSlashGiveRole(interaction);
+    case "who":
+      return handleWho(interaction);
     case "schedule":
       return handleSchedule(interaction);
     case "end":

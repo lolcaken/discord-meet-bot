@@ -140,7 +140,7 @@ try {
 
 say("\n--- the slash command list follows the config ---");
 const { enabledCommands, allCommands } = await import("../src/deploy-commands.js");
-check("there are nine commands in total", allCommands().length, 9);
+check("there are ten commands in total", allCommands().length, 10);
 check("giverole is one of them", allCommands().includes("giverole"), true);
 try {
   const off = JSON.parse(original);
@@ -152,12 +152,12 @@ try {
   check("rand is not registered", enabled.includes("rand"), false);
   check("end is not registered", enabled.includes("end"), false);
   check("meet still is", enabled.includes("meet"), true);
-  check("the total dropped by two", enabled.length, 7);
+  check("the total dropped by two", enabled.length, 8);
 } finally {
   writeFileSync(configPath, original);
   loadConfig({ reload: true });
 }
-check("and they're all back", enabledCommands().length, 9);
+check("and they're all back", enabledCommands().length, 10);
 
 say("\n--- giverole can be switched off ---");
 try {

@@ -18,6 +18,7 @@ const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
 const liveSrc = readFileSync(new URL("../src/liveMeetings.js", import.meta.url), "utf8");
 // The post shape and the `last` handler each have their own module now.
 const postSrc = readFileSync(new URL("../src/meetPost.js", import.meta.url), "utf8");
+const presenceSrc = readFileSync(new URL("../src/presence.js", import.meta.url), "utf8");
 const lastSrc = readFileSync(new URL("../src/commands/last.js", import.meta.url), "utf8");
 const watchSrc = readFileSync(new URL("../src/watchParticipants.js", import.meta.url), "utf8");
 
@@ -53,7 +54,7 @@ const glyph = /\p{Extended_Pictographic}/u;
 check("the label is plain text", glyph.test(label), false);
 check("no emoji anywhere in the last post", glyph.test(tagged.content), false);
 check("the counter emoji still exists for the watcher",
-  /const COUNTER_EMOJI = "\\u\{1F464\}"/.test(watchSrc), true);
+  /export const COUNTER_EMOJI = "\\u\{1F464\}"/.test(presenceSrc), true);
 
 say("\n--- the counter is live, added by the shared watcher ---");
 const handler = /export async function handleLast\(interaction\) \{[\s\S]*?\n\}/.exec(lastSrc)[0];
@@ -68,7 +69,8 @@ check("takes the count from the scan",
 say("\n--- scan behaviour ---");
 check("servers only", handler.includes("if (!interaction.guildId) return"), true);
 check("never mints a space", handler.includes("createOpenMeetSpace") === false, true);
-check("skips spaces with no conference", liveSrc.includes('if (!space?.activeConference) return { kind: "empty" }'), true);
+check("skips spaces with no conference",
+  liveSrc.includes('if (!conferenceRecord) {') && liveSrc.includes('conferenceRecord: null'), true);
 check("skips unreadable spaces", handler.includes("unreadable"), true);
 check("stops at the first one with people", liveSrc.includes('if (result.kind === "live")'), true);
 check("scans every meeting in the server", handler.includes("await allSpaces(scope)"), true);

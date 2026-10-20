@@ -83,6 +83,7 @@ instead.
 | `meet2` `meet3` `meet4` | — | The other standing rooms |
 | `rand` | `/rand` | A brand new link from the pool |
 | `last` | — | Re-posts the latest meeting that has people in it |
+| `who` | `/who` | Says who is in the call right now |
 | `servers` | `/servers` | Lists every server the bot is in |
 | `roster` | `/roster` | Who has used the bot here (owner only) |
 | `globalroster` | `/globalroster` | Who has used the bot, everywhere (owner only) |

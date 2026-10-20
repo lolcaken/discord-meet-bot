@@ -106,9 +106,12 @@ check("it fits", huge.length <= 2000, true);
 check("it was cut", huge.length < 20000, true);
 
 say("\n=== rendering live meetings ===");
+const alice = { signedinUser: { user: "users/1", displayName: "Alice Smith" } };
+const bob = { signedinUser: { user: "users/2", displayName: "Bob Jones" } };
+const anon = { anonymousUser: { displayName: "" } };
 const found = [
-  { guildId: G1, guildName: "Bounty Hunters", entry: { uri: "https://meet.google.com/bbb-bbbb-bbb" }, count: 4 },
-  { guildId: G2, guildName: "Other Server", entry: { uri: "https://meet.google.com/ccc-cccc-ccc" }, count: 2 },
+  { guildId: G1, guildName: "Bounty Hunters", entry: { uri: "https://meet.google.com/bbb-bbbb-bbb" }, count: 4, participants: [alice, bob, anon] },
+  { guildId: G2, guildName: "Other Server", entry: { uri: "https://meet.google.com/ccc-cccc-ccc" }, count: 2, participants: [] },
 ];
 const live = renderLiveMeetings(found);
 say("\n" + live.split("\n").map((l) => "  | " + l).join("\n") + "\n");
@@ -116,6 +119,9 @@ check("it counts the meetings", live.startsWith("live meetings - 2"), true);
 check("it shows the server", live.includes("Bounty Hunters"), true);
 check("it shows the link", live.includes("https://meet.google.com/bbb-bbbb-bbb"), true);
 check("it shows the count", live.includes("4 in it"), true);
+check("it names the people in it", live.includes("Alice"), true);
+check("it names them all", live.includes("Bob"), true);
+check("the anonymous one is Anon", live.includes("Anon"), true);
 check("no live meetings says so", renderLiveMeetings([]), "No people active rn lol");
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);

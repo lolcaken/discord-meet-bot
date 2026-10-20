@@ -23,6 +23,12 @@ export const CHECK_PER_GUILD = 8;
  * forever and should stop the poll, while an empty one is normal and should
  * not.
  *
+ * The participants and the conference id come back too, because the caller
+ * wants to name the people and remember which call this was. `conferenceRecord`
+ * is null when the space has no live conference at all, and set when one is
+ * running - which is how a caller tells "everyone left" from "the call is
+ * over".
+ *
  * @param {{name: string}} entry a spaces.json entry, or `{ name: "spaces/..." }`
  */
 export async function countInside(
@@ -36,16 +42,19 @@ export async function countInside(
     return { kind: "unreadable", error };
   }
 
-  if (!space?.activeConference) return { kind: "empty" };
+  const conferenceRecord = space?.activeConference?.conferenceRecord ?? null;
+  if (!conferenceRecord) {
+    return { kind: "empty", count: 0, participants: [], conferenceRecord: null };
+  }
 
   try {
-    const { participants = [] } = await list(
-      space.activeConference.conferenceRecord,
-      { activeOnly: true }
-    );
-    return participants.length
-      ? { kind: "live", count: participants.length }
-      : { kind: "empty" };
+    const { participants = [] } = await list(conferenceRecord, { activeOnly: true });
+    return {
+      kind: participants.length ? "live" : "empty",
+      count: participants.length,
+      participants,
+      conferenceRecord,
+    };
   } catch (error) {
     return { kind: "unreadable", error };
   }
@@ -75,9 +84,16 @@ export async function findLiveMeeting(
       continue;
     }
     if (result.kind === "live") {
-      return { entry, count: result.count, checked, unreadable };
+      return {
+        entry,
+        count: result.count,
+        participants: result.participants ?? [],
+        conferenceRecord: result.conferenceRecord ?? null,
+        checked,
+        unreadable,
+      };
     }
   }
 
-  return { entry: null, count: 0, checked, unreadable };
+  return { entry: null, count: 0, participants: [], conferenceRecord: null, checked, unreadable };
 }

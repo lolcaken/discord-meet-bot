@@ -36,6 +36,7 @@ const KNOWN = new Set([
   "meet",
   "rand",
   "last",
+  "who",
   "servers",
   "roster",
   "globalroster",

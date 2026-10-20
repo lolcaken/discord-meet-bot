@@ -61,6 +61,11 @@ check("schedule", route("schedule"), "schedule");
 check("end", route("end"), "end");
 check("rand", route("rand"), "rand");
 
+say("\n=== `who` works both ways ===");
+check("typed who", route("who", true), "who");
+check("slash who", route("who"), "who");
+check("who is not a standing room", routeFor("who", true).slot, undefined);
+
 say("\n=== nothing else is claimed ===");
 check("an unknown command", route("wat"), null);
 check("an empty name", route(""), null);

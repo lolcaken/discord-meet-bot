@@ -1,4 +1,5 @@
 import { countInside, CHECK_PER_GUILD } from "./liveMeetings.js";
+import { renderPresence } from "./presence.js";
 import { spacesForEveryGuild, allSpaces } from "./spaceRegistry.js";
 import { readScopeInfo } from "./scopeInfo.js";
 
@@ -39,6 +40,7 @@ export async function liveMeetingsEverywhere(client, { scope = null, perGuild = 
         guildName: guild?.name ?? info?.name ?? guildId,
         entry,
         count: result.count,
+        participants: result.participants ?? [],
       });
       // One live meeting per server: the newest one with people in it. A server
       // with two live calls is rare, and reporting both would bury the answer.
@@ -124,7 +126,12 @@ export function renderLiveMeetings(found) {
   for (const item of found) {
     lines.push("");
     lines.push(`${item.guildName}`);
-    lines.push(`   ${item.entry.uri} - ${item.count} in it`);
+    // The names, when there are any. The count is always right; the list of
+    // names is only ever the first few.
+    const names = item.participants?.length
+      ? ` - ${renderPresence(item.participants)}`
+      : "";
+    lines.push(`   ${item.entry.uri} - ${item.count} in it${names}`);
   }
 
   while (lines.join("\n").length > 1950 && lines.length > 1) lines.pop();
