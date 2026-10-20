@@ -60,11 +60,14 @@ discord-meet-bot/
 ```text
 @everyone join meet!!
 https://meet.google.com/abc-defg-hij
-👤 3
+👤 3 · Alice, Bob, Charlie
 ```
 
-That's the whole message. The `👤` count is live — it rises and falls as people join
-and leave, and drops back to `0` when the room empties.
+That's the whole message. The `👤` line is live — it rises and falls as people join
+and leave, and it names them while it's at it. When the call ends, the bot says who
+was in it.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed recently.
 
 <div align="center">
   <img src="https://cdn.discordapp.com/embed/avatars/0.png" width="0" height="0" alt="">
@@ -104,10 +107,12 @@ it, then posts it — the same `@everyone` ping and link as a `meet` post, with 
 `- latest -` line above the link to show it's a repost, and the same live `👤` headcount
 underneath that keeps ticking.
 
-It checks **every** meeting the bot has handed out in that server, newest first — not
-just the recent ones, and not just the channel you typed in. A second `/meet` that
-nobody joined, or a call posted in another channel of the same server, no longer hides
-the one people are actually sitting in. If nobody's in any meeting, it says so.
+It asks the **Meet API** for the calls on the account and picks the newest one that
+has people in it — so it finds the meeting no matter which server it was posted in,
+and no matter what the bot's own data folder happens to contain. A second `/meet`
+that nobody joined, or a call posted in another channel of the same server, no
+longer hides the one people are actually sitting in. If nobody's in any meeting, it
+says so.
 
 `last` is **servers only** (there's no server to search in a DM) and **type-only**
 (no `/last`).
@@ -128,6 +133,15 @@ Anyone who joins without signing in to Google has no name to show, so they are
 always the real one.
 
 `who` is **servers only**, for the same reason `last` is.
+
+Both `who` and `last` ask the **Meet API** what is live, not the bot's own memory
+of the links it handed out. That matters more than it sounds: the memory is
+per-server and lives on disk, so a redeploy that wipes the data folder used to
+leave the bot claiming nobody was in a call while six people sat in one. A call
+belonging to another server is still reported, labelled as such.
+
+If the API can't be read at all, the bot says it couldn't check — it doesn't
+claim the room is empty.
 
 ### The end-of-call report
 
@@ -517,8 +531,9 @@ account behind the OAuth token, so it can't be pointed at someone else's meeting
 
 - Meetings are created under **your** Google account. Don't share the install link with
   people you don't trust, and don't post links where you don't want them found.
-- If `/meet` starts failing, the OAuth token was probably revoked — re-run `npm run auth`.
+- If `/meet` starts failing, the OAuth token was probably revoked - re-run `npm run auth`.
 - Not affiliated with Google or Discord.
+- [CHANGELOG.md](CHANGELOG.md) lists what changed, and when.
 
 ## License
 
