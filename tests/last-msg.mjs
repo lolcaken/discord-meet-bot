@@ -24,13 +24,12 @@ const lastSrc = readFileSync(new URL("../src/commands/last.js", import.meta.url)
 const watchSrc = readFileSync(new URL("../src/watchParticipants.js", import.meta.url), "utf8");
 
 say("--- `last` is a meet post plus one quiet label line ---");
-const meetPostSrc = /export const meetPost = \(uri, label\) => \(\{[\s\S]*?\n\}\);/.exec(postSrc)[0];
-// Build the payload by running the real meetPost source. The `export` keyword
-// is dropped, because a Function body is not a module.
-const evalMeetPost = (uri, label) =>
-  new Function("uri", "label", `${meetPostSrc.replace("export ", "")}\nreturn meetPost(uri, label);`)(uri, label);
+// meetPost is a pure module, so import the real thing rather than slicing
+// its source back out.
+const { meetPost, LATEST_LABEL } = await import("../src/meetPost.js");
+const evalMeetPost = (uri, label) => meetPost(uri, label);
 
-const label = /export const LATEST_LABEL = "([^"]+)"/.exec(postSrc)[1];
+const label = LATEST_LABEL;
 const plain = evalMeetPost("https://meet.google.com/abc-defg-hij");
 const tagged = evalMeetPost("https://meet.google.com/abc-defg-hij", label);
 
@@ -74,6 +73,8 @@ check("skips spaces with no conference",
 check("skips unreadable spaces", handler.includes("unreadable"), true);
 check("stops at the first one with people", liveSrc.includes('if (result.kind === "live")'), true);
 check("it asks the API for the account's calls", lastSrc.includes("findLiveCalls"), true);
+check("it only accepts this server's calls", handler.includes("accept:"), true);
+check("it filters with the server's own codes", handler.includes("serverCodesFor"), true);
 check("the scan is bounded", /DEFAULT_SCAN_LIMIT = 8/.test(liveCallsSrc), true);
 check("no channel preference remains", /recentSpaces/.test(lastSrc), false);
 check("has its own cooldown gate", handler.includes("cooldowns.last.remaining"), true);

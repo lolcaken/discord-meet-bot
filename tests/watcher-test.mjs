@@ -95,7 +95,7 @@ say("\n=== the counter follows the room ===");
   const last = m.edits[m.edits.length - 1];
   check("the last edit has the new count", last.includes("3"), true);
   check("the last edit has Bob", last.includes("Bob"), true);
-  check("the last edit has the anonymous one", last.includes("Anon"), true);
+  check("the last edit has the anonymous one", last.includes("Guest"), true);
   check("the last edit has no Alice-only line left", last.includes("1 ·"), false);
 }
 

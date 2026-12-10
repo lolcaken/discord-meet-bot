@@ -23,9 +23,11 @@
   "features": {
     "standingRooms": true,
     "participantCounter": true,
+    "participantNames": true,
     "liveNames": true,
     "callRecap": true,
     "webhookLogging": true,
+    "quietMode": true,
     "schedules": true,
     "inventory": true
   },

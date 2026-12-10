@@ -7,7 +7,8 @@
  * the call was still live and full.
  *
  * The answer now comes from the Meet API's own record of the account's calls,
- * which depends on nothing the bot has to remember.
+ * restricted to this server's own meeting codes. A call in another server is
+ * `globallast`'s business and must never be posted by `last`.
  */
 import { writeFileSync } from "node:fs";
 import { mkdtempSync, rmSync, writeFileSync as wf, mkdirSync } from "node:fs";
@@ -113,7 +114,7 @@ say("=== it re-posts the call that has people in it ===");
   check("it says it's from this server", /another server/i.test(body), false);
 }
 
-say("\n=== it finds a call the bot has no memory of ===");
+say("\n=== a call in another server is never revealed ===");
 {
   const m = makeInteraction("chan-B");
   await handleLast(m.interaction, {
@@ -122,8 +123,30 @@ say("\n=== it finds a call the bot has no memory of ===");
   });
   check("it replied", m.replies.length, 1);
   const body = String(m.replies[0]?.content ?? m.replies[0] ?? "");
-  check("it posts the link", body.includes("https://meet.google.com/other-code"), true);
-  check("it says the call is elsewhere", /another server/i.test(body), true);
+  check("it does not post the other server's link", body.includes("other-code"), false);
+  check("it does not mention another server", /another server/i.test(body), false);
+  check("it says nobody is active here", /no people active/i.test(body), true);
+}
+
+say("\n=== it skips another server's call and finds this server's ===");
+{
+  // A fresh channel: `last` has a per-channel gate, and reusing the one above
+  // would be throttled before the scan ever runs.
+  const m = makeInteraction("chan-B2");
+  const seen = [];
+  await handleLast(m.interaction, {
+    listRecords: async () => [record("spaces/other"), record(SPACE)],
+    inspect: async (entry) => {
+      seen.push(entry.name);
+      return entry.name === "spaces/other"
+        ? liveSpace("spaces/other", [alice], "other-code")
+        : liveSpace(SPACE, [bob], CODE);
+    },
+  });
+  check("it looked past the other server's call", seen, ["spaces/other", SPACE]);
+  const body = String(m.replies[0]?.content ?? m.replies[0] ?? "");
+  check("it posts this server's link", body.includes(`https://meet.google.com/${CODE}`), true);
+  check("it never posts the other server's link", body.includes("other-code"), false);
 }
 
 say("\n=== when nobody is in a call ===");

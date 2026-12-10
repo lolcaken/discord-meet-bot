@@ -41,12 +41,18 @@ const DEFAULTS = {
   features: {
     standingRooms: true,
     participantCounter: true,
+    // Whether the live counter on the posted message names the people in
+    // the call, in parentheses, rather than showing just the count.
+    participantNames: true,
     // Whether the live counter names the people in the call, rather than
     // just counting them.
     liveNames: true,
     // Whether the bot posts a report of who was in a call once it ends.
     callRecap: true,
     webhookLogging: true,
+    // Whether a typed `quiet` after meet/rand (or `ping: false` on the
+    // slash forms) posts the link without the @everyone ping.
+    quietMode: true,
     schedules: true,
     inventory: true,
   },

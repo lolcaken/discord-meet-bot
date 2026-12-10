@@ -1,7 +1,7 @@
-import { countInside } from "./liveMeetings.js";
+import { countInside, participantNames } from "./liveMeetings.js";
 import { featureEnabled } from "./config.js";
 import { shouldStopWatching, PARTICIPANT_WATCH_MS } from "./participantWatch.js";
-import { renderPresence } from "./presence.js";
+import { renderNamedPresence, renderPresence } from "./presence.js";
 import { recordCall as recordCallInStore } from "./callStore.js";
 
 /**
@@ -53,8 +53,10 @@ export function watchParticipants(
   if (!featureEnabled("participantCounter")) return { stop: () => {} };
 
   // The names are a separate switch, so the counter can go back to being
-  // just a number without losing the count entirely.
-  const names = featureEnabled("liveNames");
+  // just a number without losing the count entirely. `participantNames`
+  // is the newer gate for the parenthesised name list on the posted
+  // message; either switch off returns the line to a plain count.
+  const names = featureEnabled("liveNames") && featureEnabled("participantNames");
 
   // The body stays byte-identical to what was posted; the count lives on its
   // own line underneath, so an edit can only ever replace that one line.
@@ -88,7 +90,21 @@ export function watchParticipants(
       }
     }
 
-    const next = `${base}\n${renderPresence(result.participants ?? [], { names })}`;
+    // The body stays byte-identical to what was posted — header line,
+    // topic and ping included — and the count lives on its own line
+    // underneath, so an edit can only ever replace that one line.
+    const participants = result.participants ?? [];
+    const count = result.count ?? participants.length;
+    const presenceLine =
+      names && count > 0
+        ? renderNamedPresence(
+            count,
+            Array.isArray(result.names) && result.names.length
+              ? result.names
+              : participantNames(participants)
+          )
+        : renderPresence(participants, { names });
+    const next = `${base}\n${presenceLine}`;
     if (next !== current) {
       current = next;
       // parse: [] stops the edit re-pinging @everyone on every poll.

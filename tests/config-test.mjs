@@ -45,6 +45,8 @@ check("last is on", commandEnabled("last"), true);
 check("globallast is on", commandEnabled("globallast"), true);
 check("standing rooms are on", featureEnabled("standingRooms"), true);
 check("the counter is on", featureEnabled("participantCounter"), true);
+check("participant names are on", featureEnabled("participantNames"), true);
+check("quiet mode is on", featureEnabled("quietMode"), true);
 check("the cooldown is the default", limit("cooldownSeconds"), 5);
 check("the pool size is the default", limit("poolSize"), 5);
 

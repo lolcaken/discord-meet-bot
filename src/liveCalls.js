@@ -36,6 +36,9 @@ function spaceNameOf(record) {
  * @param options.listRecords how to list the account's calls
  * @param options.inspect how to read a space (the Meet API, in production)
  * @param options.limit how many recent calls to consider
+ * @param options.accept optional predicate for a live candidate; return false
+ *   to keep scanning, which is how a caller restricts the scan to its own
+ *   server's calls
  * @returns {{ call: object|null, checked: number, unreadable: number }} the
  *   live call, or null - plus how many were looked at and how many could not
  *   be read, so the caller can tell "nobody's in a call" apart from "I
@@ -45,6 +48,7 @@ export async function findLiveCalls({
   listRecords = listConferenceRecords,
   inspect = countInside,
   limit = DEFAULT_SCAN_LIMIT,
+  accept = () => true,
 } = {}) {
   const records = await listRecords({ pageSize: limit });
   let checked = 0;
@@ -66,19 +70,22 @@ export async function findLiveCalls({
 
     if (result?.kind !== "live") continue;
 
-    return {
-      call: {
-        space,
-        conferenceId: record.name ?? null,
-        code: result.space?.meetingCode ?? null,
-        uri: result.space?.meetingUri ?? null,
-        count: result.count,
-        participants: result.participants ?? [],
-        startedAt: record.startTime ?? null,
-      },
-      checked,
-      unreadable,
+    const call = {
+      space,
+      conferenceId: record.name ?? null,
+      code: result.space?.meetingCode ?? null,
+      uri: result.space?.meetingUri ?? null,
+      count: result.count,
+      participants: result.participants ?? [],
+      startedAt: record.startTime ?? null,
     };
+
+    // The caller decides whether this is a call it should show. Returning
+    // false keeps the scan going rather than stopping at a call the caller
+    // doesn't want - which is how `last` stays inside its own server.
+    if (!accept(call)) continue;
+
+    return { call, checked, unreadable };
   }
 
   return { call: null, checked, unreadable };

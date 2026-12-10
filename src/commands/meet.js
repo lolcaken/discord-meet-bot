@@ -1,7 +1,7 @@
 import { takeMeeting } from "../meetingPool.js";
 import { rememberSpace } from "../spaceRegistry.js";
 import { safeReply } from "../reply.js";
-import { meetPost } from "../meetPost.js";
+import { meetPost, topicOptionsFor } from "../meetPost.js";
 import { watchParticipants } from "../watchParticipants.js";
 import { where, scopeOf, isMainGuild } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
@@ -39,7 +39,8 @@ export async function handleMeet(interaction) {
     const space = await takeMeetingWithCooldown(interaction);
     if (!space) return; // cooling down; already replied
 
-    const message = await interaction.editReply(meetPost(space.meetingUri));
+    const post = topicOptionsFor(interaction);
+    const message = await interaction.editReply(meetPost(space.meetingUri, post));
 
     watchParticipants(message, space.name, {
       code: space.meetingCode,
@@ -58,6 +59,8 @@ export async function handleMeet(interaction) {
     await logMeetCreated({
       ...where(interaction),
       command: "/meet",
+      topic: post.topic,
+      ping: post.ping,
       meetingCode: space.meetingCode,
       meetingUri: space.meetingUri,
       isMainGuild: isMainGuild(interaction.guildId ?? null),
@@ -87,7 +90,8 @@ export async function handleRand(interaction) {
   try {
     const space = await takeMeetingWithCooldown(interaction);
     if (!space) return; // cooling down; already replied
-    const message = await interaction.editReply(meetPost(space.meetingUri));
+    const post = topicOptionsFor(interaction);
+    const message = await interaction.editReply(meetPost(space.meetingUri, post));
     watchParticipants(message, space.name, {
       code: space.meetingCode,
       uri: space.meetingUri,
@@ -105,6 +109,8 @@ export async function handleRand(interaction) {
     await logMeetCreated({
       ...where(interaction),
       command: "/rand",
+      topic: post.topic,
+      ping: post.ping,
       meetingCode: space.meetingCode,
       meetingUri: space.meetingUri,
       isMainGuild: isMainGuild(interaction.guildId ?? null),

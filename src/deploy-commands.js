@@ -68,6 +68,19 @@ const ALL_COMMANDS = [
         .setDescription("Optional label shown in the bot's reply")
         .setRequired(false)
     )
+    .addStringOption((option) =>
+      option
+        .setName("topic")
+        .setDescription("Optional hangout topic shown in the post")
+        .setRequired(false)
+        .setMaxLength(80)
+    )
+    .addBooleanOption((option) =>
+      option
+        .setName("ping")
+        .setDescription("Ping @everyone (default true; false posts quietly)")
+        .setRequired(false)
+    )
     .toJSON(),
   new SlashCommandBuilder()
     .setName("schedule")
@@ -115,6 +128,19 @@ const ALL_COMMANDS = [
     .setDescription("Post a random fresh meeting link from the pool")
     .setIntegrationTypes(INTEGRATION_TYPES)
     .setContexts(CONTEXTS)
+    .addStringOption((option) =>
+      option
+        .setName("topic")
+        .setDescription("Optional hangout topic shown in the post")
+        .setRequired(false)
+        .setMaxLength(80)
+    )
+    .addBooleanOption((option) =>
+      option
+        .setName("ping")
+        .setDescription("Ping @everyone (default true; false posts quietly)")
+        .setRequired(false)
+    )
     .toJSON(),
 
   // Who is in the call right now. Guild-only, because there is no server to

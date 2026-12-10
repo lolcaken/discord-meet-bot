@@ -69,6 +69,17 @@ check("all ten commands were sent", calls[0].body.length, 10);
 check("the sent body is plain JSON, not builders",
   typeof calls[0].body[0], "object");
 
+say("\n--- meet and rand carry topic and ping ---");
+for (const name of ["meet", "rand"]) {
+  const cmd = calls[0].body.find((c) => c.name === name);
+  const opts = cmd?.options ?? [];
+  check(`${name} has a topic option`, opts.some((o) => o.name === "topic" && o.type === 3), true);
+  check(`${name} topic is capped at 80`, opts.find((o) => o.name === "topic")?.max_length, 80);
+  check(`${name} topic is optional`, opts.find((o) => o.name === "topic")?.required !== true, true);
+  check(`${name} has a ping option`, opts.some((o) => o.name === "ping" && o.type === 5), true);
+  check(`${name} ping is optional`, opts.find((o) => o.name === "ping")?.required !== true, true);
+}
+
 const stateFile = path.join(DATA_ROOT, "commands-deployed.json");
 check("a fingerprint file is written", existsSync(stateFile), true);
 if (!existsSync(stateFile)) {

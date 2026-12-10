@@ -54,6 +54,13 @@ bare count.
 
 ### Fixed
 
+**`last` stays inside its own server.** It used to post whichever call on the
+account had people in it, even when that call belonged to a different server,
+with an `a call is live in another server` prefix. It now only accepts a call
+whose meeting code belongs to the server it was typed in — a standing room or a
+link handed out there. The cross-server view stays with the owner-only
+`globallast`.
+
 **`last` and `who` found the call again.** This was the big one.
 
 They looked for the meeting in the bot's own list of the links it had handed out.
@@ -170,6 +177,10 @@ https://meet.google.com/ckk-tgiq-kju
 - **A call the bot never saw start can't be reported.** The report comes from a
   sweep reading the calls off disk, which is why it survives a restart mid-call —
   but the bot has to have been running when the call began.
+- **`last` only recognises a call it has a code for.** The meeting codes in the
+  server's `rooms.json` and `spaces.json` are what mark a call as belonging
+  there, so a wiped data folder means a call posted before the wipe is no longer
+  recognised.
 - **Transcripts and Gemini smart-notes aren't in.** They need a Google Workspace
   account and a restricted Drive scope.
 

@@ -27,7 +27,7 @@ export const MAX_NAMES = 5;
  * one-line counter. Someone with no name at all - or one who joined without
  * signing in - is Anon.
  */
-export function displayNameOf(participant) {
+export function displayNameOf(participant, fallback = ANON_NAME) {
   const raw =
     participant?.signedinUser?.displayName ??
     participant?.anonymousUser?.displayName ??
@@ -35,7 +35,7 @@ export function displayNameOf(participant) {
     "";
 
   const name = String(raw).trim();
-  if (!name) return ANON_NAME;
+  if (!name) return fallback;
 
   // "Alice Smith" -> "Alice". A one-word name is left alone.
   return name.split(/\s+/)[0];
@@ -55,10 +55,38 @@ export function renderPresence(participants, { names = true } = {}) {
   if (!names) return `${COUNTER_EMOJI} ${total}`;
   if (total === 0) return `${COUNTER_EMOJI} 0`;
 
-  const shown = list.slice(0, MAX_NAMES).map(displayNameOf);
+  const shown = list.slice(0, MAX_NAMES).map((p) => displayNameOf(p));
   const hidden = total - shown.length;
 
   let line = `${COUNTER_EMOJI} ${total} · ${shown.join(", ")}`;
+  if (hidden > 0) line += ` +${hidden} more`;
+
+  return line;
+}
+
+/**
+ * The live line on the posted meeting message, naming the people in
+ * parentheses: `👤 3 (Alice, Bob, Charlie)`.
+ *
+ * The count is the real headcount, not the length of the name list: names
+ * are deduplicated before they get here, so two people sharing a display
+ * name still count twice. Past the cap the rest become a `+N more` suffix,
+ * counted from the headcount so the line never implies fewer people than
+ * are in the call.
+ *
+ * @param {number} count everyone in the call
+ * @param {string[]} names deduplicated display names, in join order
+ * @returns {string} e.g. "👤 3 (Alice, Bob, Charlie)"
+ */
+export function renderNamedPresence(count, names) {
+  const list = Array.isArray(names) ? names.filter((n) => n !== null && n !== undefined && String(n) !== "") : [];
+  const total = Math.max(Number(count) || 0, list.length);
+  if (total === 0 || !list.length) return `${COUNTER_EMOJI} ${total}`;
+
+  const shown = list.slice(0, MAX_NAMES);
+  const hidden = total - shown.length;
+
+  let line = `${COUNTER_EMOJI} ${total} (${shown.join(", ")})`;
   if (hidden > 0) line += ` +${hidden} more`;
 
   return line;

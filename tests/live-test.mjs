@@ -55,15 +55,15 @@ const spaceWith = (record, space = SPACE_DETAILS) => ({
 
 check("two people in the call",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [alice, anon] })),
-  { kind: "live", count: 2, participants: [alice, anon], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
+  { kind: "live", count: 2, participants: [alice, anon], names: ["Alice", "Guest"], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
 
 check("call is live but empty",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith("conferenceRecords/a"), participants: [] })),
-  { kind: "empty", count: 0, participants: [], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
+  { kind: "empty", count: 0, participants: [], names: [], conferenceRecord: "conferenceRecords/a", space: spaceWith("conferenceRecords/a") });
 
 check("nobody ever joined",
   await countInside({ name: "spaces/aaa" }, fakeApi({ space: spaceWith(null), participants: [] })),
-  { kind: "empty", count: 0, participants: [], conferenceRecord: null, space: spaceWith(null) });
+  { kind: "empty", count: 0, participants: [], names: [], conferenceRecord: null, space: spaceWith(null) });
 
 const unreadableSpace = await countInside({ name: "spaces/aaa" }, fakeApi({ spaceThrows: true }));
 check("a space we can't read is unreadable", unreadableSpace.kind, "unreadable");

@@ -16,7 +16,10 @@ import { logEvent, logBlocked } from "../logger.js";
  * the call was still live and full.
  *
  * The answer now comes from the Meet API's own record of the account's calls,
- * which depends on nothing the bot has to remember.
+ * but only calls owned by this server are accepted. A live call in another
+ * server is `globallast`'s business, not this channel's, so `last` must never
+ * post one. The server's meeting codes are what identify its spaces, and those
+ * live in its own data folder.
  */
 export async function handleLast(interaction, { listRecords, inspect } = {}) {
   // Typed-only and server-only: a DM has no server to search, so nothing to do.
@@ -41,9 +44,19 @@ export async function handleLast(interaction, { listRecords, inspect } = {}) {
   cooldowns.last.mark(interaction.channelId);
 
   const scope = scopeOf(interaction);
-  const mine = await serverCodesFor(scope);
+  const mine = new Set(
+    (await serverCodesFor(scope)).map((code) => String(code).toLowerCase())
+  );
 
-  const scan = await findLiveCalls({ listRecords, inspect });
+  const scan = await findLiveCalls({
+    listRecords,
+    inspect,
+    // Only this server's calls. A standing room or a link handed out here is
+    // the whole list of what "this server's meeting" means, and a call in
+    // another server must not be named or posted here at all.
+    accept: (candidate) =>
+      Boolean(candidate.code) && mine.has(String(candidate.code).toLowerCase()),
+  });
   const call = scan.call;
 
   if (!call) {
@@ -70,21 +83,14 @@ export async function handleLast(interaction, { listRecords, inspect } = {}) {
     return;
   }
 
-  // Is this call one of this server's? The codes are how a space is
-  // recognised, because the canonical space name cannot be derived from a
-  // meeting code.
-  const elsewhere = call.code ? !mine.includes(call.code) : true;
   const link = call.uri ?? `https://meet.google.com/${call.code}`;
 
   // The same post every other path uses, plus the one quiet line that marks
   // this as a repost, then the shared live counter so the headcount ticks
-  // instead of freezing at whatever it was when found.
-  const payload = meetPost(link, LATEST_LABEL);
-  const content = elsewhere
-    ? `a call is live in another server:\n${payload.content}`
-    : payload.content;
-
-  const message = await safeReply(interaction, { ...payload, content });
+  // instead of freezing at whatever it was when found. The scan above already
+  // guaranteed this call belongs to this server, so there is no cross-server
+  // prefix to add.
+  const message = await safeReply(interaction, meetPost(link, LATEST_LABEL));
   watchParticipants(message, call.space, {
     code: call.code ?? null,
     uri: call.uri ?? null,
@@ -95,7 +101,7 @@ export async function handleLast(interaction, { listRecords, inspect } = {}) {
     ...where(interaction),
     meetingCode: call.code ?? null,
     peopleCount: call.count,
-    elsewhere,
+    ownCodes: mine.size,
     checked: scan.checked,
     unreadable: scan.unreadable,
   });

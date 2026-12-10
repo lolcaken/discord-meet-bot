@@ -88,6 +88,37 @@ say("=== the newest call with people in it wins ===");
   check("it stopped at the first live one", seen, ["listed", "spaces/newest"]);
 }
 
+say("\n=== a caller can reject a live call and the scan continues ===");
+{
+  const result = await findLiveCalls({
+    listRecords: async () => [
+      record("conferenceRecords/other", "spaces/other"),
+      record("conferenceRecords/mine", "spaces/mine"),
+    ],
+    inspect: async (entry) => ({
+      ...liveResult([alice]),
+      space: spaceFor(entry.name),
+    }),
+    accept: (call) => call.space === "spaces/mine",
+  });
+  check("it skipped the rejected call", result.call?.space, "spaces/mine");
+  check("it checked both", result.checked, 2);
+}
+
+say("\n=== when every live call is rejected ===");
+{
+  const result = await findLiveCalls({
+    listRecords: async () => [record("conferenceRecords/other", "spaces/other")],
+    inspect: async (entry) => ({
+      ...liveResult([alice]),
+      space: spaceFor(entry.name),
+    }),
+    accept: () => false,
+  });
+  check("there is no call", result.call, null);
+  check("it still says what it checked", result.checked, 1);
+}
+
 say("\n=== the meeting code and link come back ===");
 {
   const result = await findLiveCalls({

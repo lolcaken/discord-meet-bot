@@ -16,11 +16,19 @@
  * what keeps ordinary conversation safe: "lets meet tomorrow" and
  * "i met him today" both fall through.
  *
+ * The meeting words themselves — `meet`, `cd`, `meet2`… and `rand` — may
+ * carry a hangout topic after them, plus a leading `quiet` word that posts
+ * without the @everyone ping: `meet movie night`, `meet2 quiet valorant`.
+ * The command word still has to be the whole first word of the message, so
+ * "meeting at 3" never fires, and the exact-match commands (`last`, `who`,
+ * …) still refuse trailing words entirely.
+ *
  * A command switched off in config.json doesn't parse at all, so it behaves
  * exactly as if it had never existed.
  */
 
 import { commandEnabled, featureEnabled } from "./config.js";
+import { sanitizeTopic } from "./meetPost.js";
 
 // Short aliases, resolved to the command they stand in for. `cd` is
 // change-directory shorthand, which is muscle memory for anyone used to a
@@ -44,12 +52,22 @@ const KNOWN = new Set([
   "giverole",
 ]);
 
-// Commands that take arguments, so the message doesn't have to be exactly the
-// command word. `giverole @person Role Name` is the only one for now.
+// Commands that take free-form arguments, so the message doesn't have to be
+// exactly the command word. `giverole @person Role Name` is the one whose
+// arguments stay raw text for its handler to pull apart.
 //
-// The rest stay exact-match on purpose: a command word inside a sentence
-// never fires, which is what keeps ordinary conversation safe.
+// The meeting words take the topic form below instead: `meet`/`cd`,
+// `meet2`…`meetN` and `rand` may be followed by `[quiet] [topic…]`, parsed
+// into topic/ping options rather than a raw args string.
+//
+// Everything else stays exact-match on purpose: a command word inside a
+// sentence never fires, which is what keeps ordinary conversation safe.
 const TAKES_ARGUMENTS = new Set(["giverole"]);
+
+/** The commands that accept a `[quiet] [topic…]` tail. */
+function takesTopic(name) {
+  return name === "meet" || name === "rand" || PRELOADED.test(name);
+}
 
 /**
  * Is this parsed command allowed to run?
@@ -83,8 +101,9 @@ export function parseTextCommand(content) {
   if (!isEnabled(name)) return null;
 
   // Everything except the argument-taking commands has to be the whole
-  // message, so a command word inside a sentence never fires.
-  if (!TAKES_ARGUMENTS.has(name) && rest.length) return null;
+  // message, so a command word inside a sentence never fires. The meeting
+  // words are the exception: their tail is a topic, parsed below.
+  if (!TAKES_ARGUMENTS.has(name) && !takesTopic(name) && rest.length) return null;
 
   // A command that needs arguments can't do anything without them, so it
   // doesn't fire on its own either.
@@ -93,6 +112,20 @@ export function parseTextCommand(content) {
   // The args key is only there when there are arguments, so the shape of
   // every other command is exactly what it always was.
   const options = { name };
-  if (rest.length) options.args = rest.join(" ").trim();
+  if (TAKES_ARGUMENTS.has(name)) {
+    options.args = rest.join(" ").trim();
+  } else if (takesTopic(name) && rest.length) {
+    // A leading `quiet` word keeps the post from pinging @everyone, when
+    // quiet mode is switched on; with it off the word is just topic text.
+    // Whatever remains is the topic, sanitized the same way the posted
+    // header is, so mentions typed here can never ping anyone extra.
+    let words = rest;
+    if (words[0].toLowerCase() === "quiet" && featureEnabled("quietMode")) {
+      options.ping = false;
+      words = words.slice(1);
+    }
+    const topic = sanitizeTopic(words.join(" "));
+    if (topic) options.topic = topic;
+  }
   return { name, options };
 }

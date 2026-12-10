@@ -2,7 +2,7 @@ import { takeMeeting } from "../meetingPool.js";
 import { rememberSpace } from "../spaceRegistry.js";
 import { getSpace } from "../googleMeet.js";
 import { safeReply } from "../reply.js";
-import { meetPost } from "../meetPost.js";
+import { meetPost, topicOptionsFor } from "../meetPost.js";
 import { watchParticipants } from "../watchParticipants.js";
 import { where, scopeOf, isMainGuild } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
@@ -38,6 +38,8 @@ export async function roomCodeFor(guildId, slot) {
  */
 export async function handleTypedRoom(interaction, slotKey) {
   const name = interaction.commandName ?? "";
+  // The hangout topic / quiet tail the parser lifted off the typed words.
+  const post = topicOptionsFor(interaction);
 
 
     // Anti-spam gate runs BEFORE any room is minted, so a burst of spam
@@ -84,7 +86,7 @@ export async function handleTypedRoom(interaction, slotKey) {
       // Give a fresh pooled link instead of quietly doing nothing, which
       // matches what /meet would have done in the same place.
       const fresh = await takeMeeting();
-      const message = await safeReply(interaction, meetPost(fresh.meetingUri));
+      const message = await safeReply(interaction, meetPost(fresh.meetingUri, post));
       watchParticipants(message, fresh.name, {
         code: fresh.meetingCode,
         uri: fresh.meetingUri,
@@ -101,6 +103,8 @@ export async function handleTypedRoom(interaction, slotKey) {
       await logMeetCreated({
         ...where(interaction),
         command: `/${name}`,
+        topic: post.topic,
+        ping: post.ping,
         meetingCode: fresh.meetingCode,
         meetingUri: fresh.meetingUri,
         note: "typed room requested in a DM; no rooms exist there, posted a pooled link",
@@ -108,7 +112,7 @@ export async function handleTypedRoom(interaction, slotKey) {
       return;
     }
 
-    const message = await safeReply(interaction, meetPost(`https://meet.google.com/${code}`));
+    const message = await safeReply(interaction, meetPost(`https://meet.google.com/${code}`, post));
 
     // Live count. Every room is minted through this project's own token, so
     // the Meet API lets us read the space and count who's in it. The watch
@@ -140,6 +144,8 @@ export async function handleTypedRoom(interaction, slotKey) {
     await logRoomPosted({
       command: name,
       slot: slotKey,
+      topic: post.topic,
+      ping: post.ping,
       guildId: interaction.guildId ?? null,
       channelId: interaction.channelId,
       user: interaction.user?.username,

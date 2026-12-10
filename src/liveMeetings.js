@@ -1,4 +1,20 @@
 import { getSpace, listParticipants } from "./googleMeet.js";
+import { displayNameOf } from "./presence.js";
+
+/** What someone with no readable display name is called in the name list. */
+export const GUEST_NAME = "Guest";
+
+/**
+ * The deduplicated display names of the active participants, in the order
+ * they joined. Signed-in, anonymous and phone users all carry a
+ * displayName in at most one place; anyone with none is a Guest. Two
+ * people sharing a name appear once — the count stays the headcount, this
+ * list is only for naming.
+ */
+export function participantNames(participants) {
+  const list = Array.isArray(participants) ? participants : [];
+  return [...new Set(list.map((p) => displayNameOf(p, GUEST_NAME)))];
+}
 
 /**
  * How many recorded spaces to check when hunting for a live meeting.
@@ -39,12 +55,12 @@ export async function countInside(
   try {
     space = await readSpace(entry.name);
   } catch (error) {
-    return { kind: "unreadable", error };
+    return { kind: "unreadable", error, names: [] };
   }
 
   const conferenceRecord = space?.activeConference?.conferenceRecord ?? null;
   if (!conferenceRecord) {
-    return { kind: "empty", count: 0, participants: [], conferenceRecord: null, space: space ?? null };
+    return { kind: "empty", count: 0, participants: [], names: [], conferenceRecord: null, space: space ?? null };
   }
 
   try {
@@ -53,11 +69,12 @@ export async function countInside(
       kind: participants.length ? "live" : "empty",
       count: participants.length,
       participants,
+      names: participantNames(participants),
       conferenceRecord,
       space: space ?? null,
     };
   } catch (error) {
-    return { kind: "unreadable", error };
+    return { kind: "unreadable", error, names: [] };
   }
 }
 
@@ -89,6 +106,7 @@ export async function findLiveMeeting(
         entry,
         count: result.count,
         participants: result.participants ?? [],
+        names: result.names ?? [],
         conferenceRecord: result.conferenceRecord ?? null,
         checked,
         unreadable,
@@ -96,5 +114,5 @@ export async function findLiveMeeting(
     }
   }
 
-  return { entry: null, count: 0, participants: [], conferenceRecord: null, checked, unreadable };
+  return { entry: null, count: 0, participants: [], names: [], conferenceRecord: null, checked, unreadable };
 }

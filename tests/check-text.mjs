@@ -20,8 +20,6 @@ console.log("--- text: must NOT fire ---");
 is("lets meet tomorrow", null, "sentence containing meet");
 is("i met him today", null, "met");
 is("meeting at 3", null, "meeting");
-is("meet me outside", null, "meet with trailing words");
-is("rand is a funny word", null, "rand in a sentence");
 is("last night's plans", null, "last in a sentence");
 is("see you last", null, "last with trailing words");
 is("what servers are you in", null, "servers in a sentence");
@@ -48,6 +46,10 @@ is(42, null, "number");
 
 console.log("\n--- text: must fire ---");
 is("meet", cmd("meet"), "bare meet -> preloaded link 1");
+is("meet movie night", { name: "meet", options: { name: "meet", topic: "movie night" } }, "meet with a topic");
+is("meet quiet", { name: "meet", options: { name: "meet", ping: false } }, "meet quiet posts without a ping");
+is("meet2 quiet valorant", { name: "meet2", options: { name: "meet2", ping: false, topic: "valorant" } }, "meet2 quiet with a topic");
+is("rand movie night", { name: "rand", options: { name: "rand", topic: "movie night" } }, "rand with a topic");
 is("cd", cmd("meet"), "cd is an alias for meet");
 is("!cd", cmd("meet"), "!cd alias");
 is("CD", cmd("meet"), "CD uppercase alias");
@@ -67,7 +69,6 @@ console.log("\n--- text: near-misses on cd must NOT fire ---");
 is("cd ", cmd("meet"), "trailing space is still the command");
 is(" cdd", null, "cdd is not cd");
 is("cdd", null, "cdd");
-is("cd rom", null, "cd with a path");
 is("c", null, "single letter");
 is("cdx", null, "cd prefix");
 

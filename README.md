@@ -60,7 +60,7 @@ discord-meet-bot/
 ```text
 @everyone join meet!!
 https://meet.google.com/abc-defg-hij
-👤 3 · Alice, Bob, Charlie
+👤 3 (Alice, Bob, Charlie)
 ```
 
 That's the whole message. The `👤` line is live — it rises and falls as people join
@@ -82,7 +82,7 @@ instead.
 
 | Type this | Or use | What happens |
 | --- | --- | --- |
-| `cd` or `meet` | — | The default standing room |
+| `cd` or `meet` | — | The default standing room. Add words for a topic (`meet movie night`), or quiet first to skip the ping |
 | `meet2` `meet3` `meet4` | — | The other standing rooms |
 | `rand` | `/rand` | A brand new link from the pool |
 | `last` | — | Re-posts the latest meeting that has people in it |
@@ -92,7 +92,7 @@ instead.
 | `globalroster` | `/globalroster` | Who has used the bot, everywhere (owner only) |
 | `globallast` | `/globallast` | Live meetings across every server (owner only) |
 | `giverole` | `/giverole` | Give a role to someone in this server |
-| — | `/meet` | A brand new link, plus an `@everyone` ping |
+| — | `/meet` | A brand new link, plus an `@everyone` ping (optional topic and ping options) |
 | — | `/schedule minutes:30 title:"Standup"` | Posts a fresh link later, up to 7 days out |
 | — | `/end` | Ends the live call, dropping everyone still in it |
 
@@ -107,12 +107,16 @@ it, then posts it — the same `@everyone` ping and link as a `meet` post, with 
 `- latest -` line above the link to show it's a repost, and the same live `👤` headcount
 underneath that keeps ticking.
 
-It asks the **Meet API** for the calls on the account and picks the newest one that
-has people in it — so it finds the meeting no matter which server it was posted in,
-and no matter what the bot's own data folder happens to contain. A second `/meet`
-that nobody joined, or a call posted in another channel of the same server, no
-longer hides the one people are actually sitting in. If nobody's in any meeting, it
-says so.
+It asks the **Meet API** which calls are live, then accepts only the newest one
+**belonging to this server** — a standing room, or a link the bot handed out here.
+A call live in another server is never posted or named; that is the owner-only
+`globallast`'s business. A second `/meet` that nobody joined, or a call in another
+channel of the same server, doesn't hide the one people are actually sitting in.
+If nobody's in a call in this server, it says so.
+
+> Recognising its own calls needs the per-server `rooms.json` and `spaces.json`,
+> which are the only record of which meeting codes belong here. A wiped data
+> folder means `last` can't recognise a call it posted before the wipe.
 
 `last` is **servers only** (there's no server to search in a DM) and **type-only**
 (no `/last`).
@@ -137,8 +141,10 @@ always the real one.
 Both `who` and `last` ask the **Meet API** what is live, not the bot's own memory
 of the links it handed out. That matters more than it sounds: the memory is
 per-server and lives on disk, so a redeploy that wipes the data folder used to
-leave the bot claiming nobody was in a call while six people sat in one. A call
-belonging to another server is still reported, labelled as such.
+leave the bot claiming nobody was in a call while six people sat in one.
+
+`last` only considers the server it was typed in. `who` still reports a live call
+belonging to another server, labelled as such.
 
 If the API can't be read at all, the bot says it couldn't check — it doesn't
 claim the room is empty.
@@ -477,6 +483,8 @@ Edit it, restart, done. Run `npm run config` to see what the bot is actually run
 | `features.standingRooms` | The per-server fixed rooms; typed `meet` falls back to a random link |
 | `features.participantCounter` | The live `👤` headcount under a meeting link |
 | `features.liveNames` | The headcount names the people instead of just counting them |
+| `features.participantNames` | The posted message's headcount names the people in parentheses; off brings back a plain count |
+| `features.quietMode` | Typed `quiet` after `meet`/`rand` posts without the `@everyone` ping |
 | `features.callRecap` | No end-of-call report of who was in the call |
 | `features.webhookLogging` | Nothing is posted to the log webhook (the file log carries on) |
 | `features.schedules` | No timers are armed; scheduled meetings never fire |
@@ -514,8 +522,14 @@ keep working — which makes it look like a bug rather than a missing toggle.
 **Developer Portal → your app → Bot → Privileged Gateway Intents → Message Content
 Intent → on.** Then restart.
 
-A typed command must be the *entire* message, so ordinary conversation is safe:
-`lets meet tomorrow`, `i met him today` and `rand is a funny word` are all ignored.
+A typed command must start the message, so ordinary conversation is safe:
+`lets meet tomorrow` and `i met him today` are ignored, as is
+`meeting at 3`. The meeting words themselves may carry a hangout topic —
+`meet movie night` posts the standing room with that topic in the header —
+and a leading `quiet` (`meet quiet valorant`) posts without the `@everyone`
+ping. Mentions typed into a topic are stripped, so a topic can never ping
+anyone extra. The slash forms take the same choices as options: `/meet` and
+`/rand` both accept `topic:` and a `ping:` boolean (default true).
 
 ## How it works
 
