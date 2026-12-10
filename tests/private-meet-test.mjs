@@ -149,6 +149,11 @@ say("\n=== typed in a server: DM only, never the channel ===");
       ["spaces/CANON1", true],
       ["spaces/CANON1", true],
     ]);
+  check("the DM text is exactly the yo-bro line plus the link",
+    h.dms[0].payload.content,
+    `yo bro <@${AUTHOR.id}> send la priv meet join — movie night\n${SPACE.meetingUri}`);
+  check("the mention is scoped to that recipient only",
+    h.dms[0].payload.allowedMentions, { parse: [], users: [AUTHOR.id] });
   const pub = publicText(ix);
   check("the channel never saw the link", pub.includes("meet.google.com"), false);
   check("the channel never saw the code", pub.includes("abc-defg-hij"), false);

@@ -124,14 +124,13 @@ async function mintAndDeliver(interaction, recipients, topic, { mintSpace, sendD
   }
   if (!space) return null; // cooling down; already replied
 
-  const post = meetPost(space.meetingUri, { topic, pingMode: "quiet" });
-  const content = `🔒 Private invite from ${interaction.user?.username ?? "someone"}:\n${post.content}`;
-
   const delivered = [];
   const failed = [];
   for (const user of recipients) {
+    // The DM text is exactly this, per recipient, link on the next line.
+    const content = `yo bro <@${user.id}> send la priv meet join${topic ? ` — ${topic}` : ""}\n${space.meetingUri}`;
     try {
-      const message = await sendDM(user, { content, allowedMentions: { parse: [] } });
+      const message = await sendDM(user, { content, allowedMentions: { parse: [], users: [user.id] } });
       delivered.push(user);
       if (message) {
         watch(message, space.name, {
