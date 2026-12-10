@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,23 +50,122 @@ export async function ensureDir(dir) {
   if (!existsSync(dir)) await mkdir(dir, { recursive: true });
 }
 
-/** Read JSON that may not exist, or may be half-written. Never throws. */
-export async function readJson(file, fallback) {
+/**
+ * In-process per-file locks. Every store here is read-modify-write (read the
+ * array, append, write it back), and two commands landing together used to
+ * race: both read the same old list, both wrote, and one update vanished —
+ * the shared temp name could also make one rename fail outright. Calls that
+ * touch the same file now queue behind each other; different files never
+ * wait on each other.
+ */
+const fileLocks = new Map();
+
+export function withFileLock(file, fn) {
+  const key = path.resolve(file);
+  const previous = fileLocks.get(key) ?? Promise.resolve();
+  let release;
+  const current = previous.then(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      })
+  );
+  fileLocks.set(key, current);
+  return previous.catch(() => {}).then(async () => {
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (fileLocks.get(key) === current) fileLocks.delete(key);
+    }
+  });
+}
+
+/** Move a corrupt file aside so the next write starts clean, keeping evidence. */
+async function quarantineCorrupt(file, { inLock = false } = {}) {
+  const dest = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  const move = async () => {
+    try {
+      // Re-check under the lock: another writer may have already replaced
+      // the broken file with good JSON, which must not be renamed away.
+      JSON.parse(await readFile(file, "utf8"));
+      return;
+    } catch {
+      // Still unreadable or unparseable: quarantine it.
+    }
+    try {
+      await rename(file, dest);
+      console.warn(`[data] quarantined corrupt JSON ${file} -> ${dest}`);
+    } catch {
+      // Gone already, or not ours to move. The fallback still applies.
+    }
+  };
+  if (inLock) return move();
+  return withFileLock(file, move);
+}
+
+async function readJsonUnlocked(file, fallback, { inLock = false } = {}) {
+  let raw;
   try {
-    const raw = await readFile(file, "utf8");
+    raw = await readFile(file, "utf8");
+  } catch (err) {
+    if (err?.code !== "ENOENT") {
+      console.warn(`[data] could not read ${file} (${err?.message ?? err}); using fallback`);
+    }
+    return fallback;
+  }
+  try {
     const parsed = JSON.parse(raw);
     return parsed ?? fallback;
   } catch {
+    // Corrupt is not missing: keep the broken bytes for inspection instead
+    // of silently wiping them on the next write.
+    await quarantineCorrupt(file, { inLock });
     return fallback;
   }
 }
 
-/** Write via a temp file then rename, so a crash mid-write can't truncate. */
-export async function writeJson(file, value) {
+/**
+ * Read JSON that may not exist. Never throws. A corrupt file is quarantined
+ * to `*.corrupt-<timestamp>` and reads back as the fallback.
+ */
+export async function readJson(file, fallback) {
+  return readJsonUnlocked(file, fallback);
+}
+
+async function writeUnlocked(file, value) {
   await ensureDir(path.dirname(file));
-  const tmp = `${file}.tmp`;
-  await writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
-  await rename(tmp, file);
+  // A unique temp name per writer: two writes racing on one `${file}.tmp`
+  // used to collide on rename and lose one of the writes.
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(value, null, 2), "utf8");
+    await rename(tmp, file);
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
+}
+
+/** Write via a temp file then rename, serialized per file. */
+export async function writeJson(file, value) {
+  return withFileLock(file, () => writeUnlocked(file, value));
+}
+
+/**
+ * Serialized read-modify-write: lock the file, read it, hand the value to
+ * `mutator`, write its return value back, all as one queued step — so
+ * concurrent updates to the same store can no longer lose each other.
+ * Returning `undefined` from the mutator skips the write (nothing changed).
+ */
+export async function updateJson(file, fallback, mutator) {
+  return withFileLock(file, async () => {
+    const current = await readJsonUnlocked(file, fallback, { inLock: true });
+    const next = await mutator(current);
+    if (next === undefined) return current;
+    await writeUnlocked(file, next);
+    return next;
+  });
 }
 
 /** Every scope that has a folder on disk, guilds first then DMs. */

@@ -16,12 +16,15 @@
  * what keeps ordinary conversation safe: "lets meet tomorrow" and
  * "i met him today" both fall through.
  *
- * The meeting words themselves — `meet`, `cd`, `meet2`… and `rand` — may
- * carry a hangout topic after them, plus a leading `quiet` word that posts
- * without the @everyone ping: `meet movie night`, `meet2 quiet valorant`.
- * The command word still has to be the whole first word of the message, so
+ * The meeting words themselves — `meet`, `cd`, `qmeet`, `meet2`… and
+ * `rand` — may carry a hangout topic after them, plus a leading `quiet`
+ * word that posts without the @everyone ping or a leading `squad` word
+ * that pings only the Call Squad role: `meet movie night`,
+ * `meet2 quiet valorant`, `meet squad movie night`. The command word
+ * still has to be the whole first word of the message, so
  * "meeting at 3" never fires, and the exact-match commands (`last`, `who`,
- * …) still refuse trailing words entirely.
+ * `rooms`, `pingme`, `leaderboard`, `recent`, …) still refuse trailing
+ * words entirely.
  *
  * A command switched off in config.json doesn't parse at all, so it behaves
  * exactly as if it had never existed.
@@ -33,7 +36,7 @@ import { sanitizeTopic } from "./meetPost.js";
 // Short aliases, resolved to the command they stand in for. `cd` is
 // change-directory shorthand, which is muscle memory for anyone used to a
 // terminal and quicker than typing "meet" in a busy channel.
-const ALIASES = { cd: "meet" };
+const ALIASES = { cd: "meet", qmeet: "meet", lb: "leaderboard" };
 
 // Slot 1 is reached by typing plain `meet` (or `cd`), so this deliberately
 // skips it. Any slot >= 2 parses; the handler ignores ones with no entry in
@@ -50,6 +53,11 @@ const KNOWN = new Set([
   "globalroster",
   "globallast",
   "giverole",
+  "rooms",
+  "pingme",
+  "leaderboard",
+  "recent",
+  "privatemeet",
 ]);
 
 // Commands that take free-form arguments, so the message doesn't have to be
@@ -103,7 +111,7 @@ export function parseTextCommand(content) {
   // Everything except the argument-taking commands has to be the whole
   // message, so a command word inside a sentence never fires. The meeting
   // words are the exception: their tail is a topic, parsed below.
-  if (!TAKES_ARGUMENTS.has(name) && !takesTopic(name) && rest.length) return null;
+  if (!TAKES_ARGUMENTS.has(name) && !takesTopic(name) && name !== "privatemeet" && rest.length) return null;
 
   // A command that needs arguments can't do anything without them, so it
   // doesn't fire on its own either.
@@ -114,6 +122,13 @@ export function parseTextCommand(content) {
   const options = { name };
   if (TAKES_ARGUMENTS.has(name)) {
     options.args = rest.join(" ").trim();
+  } else if (name === "privatemeet" && rest.length) {
+    // Mentions are routing, not topic: the handler reads them off the raw
+    // message. Whatever words remain become the private hangout's topic.
+    const topic = sanitizeTopic(
+      rest.filter((w) => !/^<@[!&]?\d+>$/.test(w)).join(" ")
+    );
+    if (topic) options.topic = topic;
   } else if (takesTopic(name) && rest.length) {
     // A leading `quiet` word keeps the post from pinging @everyone, when
     // quiet mode is switched on; with it off the word is just topic text.
@@ -122,6 +137,12 @@ export function parseTextCommand(content) {
     let words = rest;
     if (words[0].toLowerCase() === "quiet" && featureEnabled("quietMode")) {
       options.ping = false;
+      options.ping_mode = "quiet";
+      words = words.slice(1);
+    } else if (words[0].toLowerCase() === "squad") {
+      // `meet squad movie night`: ping only the Call Squad role. The word
+      // is consumed like `quiet`, never part of the topic it introduces.
+      options.ping_mode = "squad";
       words = words.slice(1);
     }
     const topic = sanitizeTopic(words.join(" "));

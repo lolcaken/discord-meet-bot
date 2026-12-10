@@ -44,6 +44,29 @@ export function canGiveRoles(interaction, member) {
 }
 
 /**
+ * The bot's own member object in a guild: the cached getter first, a fetch
+ * by the client user id when uncached. Shared by every hierarchy check.
+ */
+export async function resolveBotMember(client, guild) {
+  return guild.members.me ?? (await guild.members.fetch(client.user.id).catch(() => null));
+}
+
+/**
+ * Can this person create a brand-new role carrying Administrator?
+ *
+ * Creating an Administrator role is a privilege-escalation primitive: a
+ * Manage Roles holder minting one below the bot's top role, then assigning
+ * it to themselves, would become server admin through the bot. So creation
+ * with Administrator is narrowed to the bot owner, or a member who already
+ * has Administrator in this server. (Assigning an *existing* role keeps the
+ * usual checks — the hierarchy test against the bot still applies.)
+ */
+export function canCreateAdminRole(interaction, member) {
+  if (isOwner(interaction.user?.id)) return true;
+  return member?.permissions?.has(PermissionsBitField.Flags.Administrator) === true;
+}
+
+/**
  * Finds a role by name, case-insensitively.
  *
  * @returns the role, or null
@@ -163,8 +186,10 @@ export async function handleGiveRole(interaction, { userId, roleName, admin = fa
     return;
   }
 
-  // The bot's own member object, for the hierarchy check.
-  const botMember = await guild.members.me?.().catch(() => null);
+  // The bot's own member object, for the hierarchy check. `guild.members.me`
+  // is a getter property returning the cached member (or null) — not a
+  // function; calling it threw TypeError whenever the member was cached.
+  const botMember = await resolveBotMember(interaction.client, guild);
 
   // The person receiving the role. Not fatal if we can't get them: the REST
   // call works on the id alone, and the name is only for the reply.
@@ -181,6 +206,21 @@ export async function handleGiveRole(interaction, { userId, roleName, admin = fa
   let created = false;
 
   if (!role) {
+    // Administrator-bearing creation is owner/admin-only (see
+    // canCreateAdminRole): without this gate any Manage Roles holder
+    // could mint themselves an Administrator role through the bot.
+    if (admin && !canCreateAdminRole(interaction, member)) {
+      const why = "Only the bot owner or a server administrator can create a role with Administrator permissions.";
+      await logEvent("warn", "command.denied", {
+        guildId: guild.id,
+        user: interaction.user?.username,
+        command: "giverole",
+        reason: why,
+      });
+      await answer(interaction, why);
+      return;
+    }
+
     const createdRole = await guild.roles
       .create({
         name: String(roleName).trim(),

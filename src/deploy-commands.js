@@ -56,6 +56,33 @@ const CONTEXTS = [
 // The builders are kept as a plain list and filtered when registering, rather
 // than being built conditionally, so the shape of a command never depends on
 // the config: turning one off can't change another one.
+// /privatemeet carries five optional user slots; built in a loop so the
+// option names stay in one place.
+const privatemeetCommand = (() => {
+  const builder = new SlashCommandBuilder()
+    .setName("privatemeet")
+    .setDescription("Send a private Meet link by DM to chosen people")
+    .setIntegrationTypes(INTEGRATION_TYPES)
+    .setContexts(CONTEXTS)
+    .addStringOption((option) =>
+      option
+        .setName("title")
+        .setDescription("Optional hangout topic sent with the link")
+        .setRequired(false)
+        .setMaxLength(80)
+    );
+  for (let i = 1; i <= 5; i++) {
+    const n = i;
+    builder.addUserOption((option) =>
+      option
+        .setName(`user${n}`)
+        .setDescription(`Person ${n} to DM the link to (optional)`)
+        .setRequired(false)
+    );
+  }
+  return builder.toJSON();
+})();
+
 const ALL_COMMANDS = [
   new SlashCommandBuilder()
     .setName("meet")
@@ -80,6 +107,17 @@ const ALL_COMMANDS = [
         .setName("ping")
         .setDescription("Ping @everyone (default true; false posts quietly)")
         .setRequired(false)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("ping_mode")
+        .setDescription("Who to ping: everyone, the Call Squad role, or nobody (quiet)")
+        .setRequired(false)
+        .addChoices(
+          { name: "everyone", value: "everyone" },
+          { name: "squad", value: "squad" },
+          { name: "quiet", value: "quiet" }
+        )
     )
     .toJSON(),
   new SlashCommandBuilder()
@@ -140,6 +178,17 @@ const ALL_COMMANDS = [
         .setName("ping")
         .setDescription("Ping @everyone (default true; false posts quietly)")
         .setRequired(false)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("ping_mode")
+        .setDescription("Who to ping: everyone, the Call Squad role, or nobody (quiet)")
+        .setRequired(false)
+        .addChoices(
+          { name: "everyone", value: "everyone" },
+          { name: "squad", value: "squad" },
+          { name: "quiet", value: "quiet" }
+        )
     )
     .toJSON(),
 
@@ -216,6 +265,71 @@ const ALL_COMMANDS = [
         .setRequired(false)
     )
     .toJSON(),
+
+  // Friend-group commands. Server-scoped, so guild-only install + context.
+  new SlashCommandBuilder()
+    .setName("roomname")
+    .setDescription("Name (or clear the name of) a standing room")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .addIntegerOption((option) =>
+      option
+        .setName("slot")
+        .setDescription("Standing room slot, 1 to 4")
+        .setRequired(true)
+        .setMinValue(1)
+        .setMaxValue(4)
+    )
+    .addStringOption((option) =>
+      option
+        .setName("name")
+        .setDescription("Friendly name for the room (leave blank to clear it)")
+        .setRequired(false)
+        .setMaxLength(24)
+    )
+    .toJSON(),
+
+  new SlashCommandBuilder()
+    .setName("rooms")
+    .setDescription("List this server's standing rooms with live headcounts")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .toJSON(),
+
+  new SlashCommandBuilder()
+    .setName("pingme")
+    .setDescription("Toggle the Call Squad role on yourself")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .toJSON(),
+
+  new SlashCommandBuilder()
+    .setName("leaderboard")
+    .setDescription("Rank this server's top hangout participants")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .addStringOption((option) =>
+      option
+        .setName("range")
+        .setDescription("How far back to count (default: all)")
+        .setRequired(false)
+        .addChoices(
+          { name: "week", value: "week" },
+          { name: "all", value: "all" }
+        )
+    )
+    .toJSON(),
+
+  new SlashCommandBuilder()
+    .setName("recent")
+    .setDescription("Show this server's most recent ended calls")
+    .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
+    .setContexts([InteractionContextType.Guild])
+    .toJSON(),
+
+  // Private by design: works in DMs too (user install), and in servers it
+  // only ever replies ephemerally with a summary — never the link itself.
+  privatemeetCommand,
 ];
 
 /**

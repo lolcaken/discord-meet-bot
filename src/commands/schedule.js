@@ -1,7 +1,7 @@
 import { addSchedule } from "../scheduleStore.js";
 import { safeReply } from "../reply.js";
 import { where, scopeOf } from "../context.js";
-import { limit } from "../config.js";
+import { featureEnabled, limit } from "../config.js";
 import { logScheduled } from "../logger.js";
 import { scheduleTimer } from "../scheduler.js";
 
@@ -11,6 +11,14 @@ const MAX_SCHEDULE_MINUTES = limit("maxScheduleMinutes");
  * /schedule: post a fresh link here later.
  */
 export async function handleSchedule(interaction) {
+  if (!featureEnabled("schedules")) {
+    await safeReply(interaction, {
+      content: "`/schedule` is switched off in the bot's config.json.",
+      ephemeral: true,
+    });
+    return;
+  }
+
   const minutes = interaction.options.getInteger("minutes");
   const title = interaction.options.getString("title");
   const notifyRole = interaction.options.getRole("notify");

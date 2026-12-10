@@ -1,5 +1,5 @@
 import { createOpenMeetSpace } from "./googleMeet.js";
-import { fileIn, readJson, writeJson, listScopes } from "./dataPaths.js";
+import { fileIn, readJson, updateJson, listScopes } from "./dataPaths.js";
 import { logRoomGenerated, logFailure } from "./logger.js";
 
 /**
@@ -25,8 +25,10 @@ const inFlight = new Map(); // "guildId:slot" -> Promise, so two people racing d
 const file = (guildId) => fileIn({ guildId }, "rooms.json");
 
 async function putRoom(guildId, slot, code) {
-  const rooms = await readJson(file(guildId), {});
-  await writeJson(file(guildId), { ...(rooms && typeof rooms === "object" ? rooms : {}), [slot]: code });
+  await updateJson(file(guildId), {}, (rooms) => ({
+    ...(rooms && typeof rooms === "object" && !Array.isArray(rooms) ? rooms : {}),
+    [slot]: code,
+  }));
 }
 
 /**
@@ -35,18 +37,26 @@ async function putRoom(guildId, slot, code) {
  * added, so the boot log can say whether anything changed.
  */
 export async function seedGuildRooms(guildId, seeds = {}) {
-  const rooms = await readJson(file(guildId), {});
-  const known = rooms && typeof rooms === "object" && !Array.isArray(rooms) ? rooms : {};
-
   let added = 0;
-  for (const [slot, code] of Object.entries(seeds)) {
-    if (code && !known[slot]) {
-      known[slot] = code;
-      added++;
+  await updateJson(file(guildId), {}, (rooms) => {
+    const known = rooms && typeof rooms === "object" && !Array.isArray(rooms) ? rooms : {};
+    let changed = 0;
+    for (const [slot, code] of Object.entries(seeds)) {
+      if (code && !known[slot]) {
+        known[slot] = code;
+        changed++;
+      }
     }
-  }
-  if (added) await writeJson(file(guildId), known);
+    added = changed;
+    return changed ? known : undefined; // nothing missing: leave the file alone
+  });
   return added;
+}
+
+/** Every stored standing-room code for a server, as `{ slot: code }`. */
+export async function listGuildRooms(guildId) {
+  const rooms = await readJson(file(guildId), {});
+  return rooms && typeof rooms === "object" && !Array.isArray(rooms) ? rooms : {};
 }
 
 /** The stored code for a server's slot, or null if it has never been set. */

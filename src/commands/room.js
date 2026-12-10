@@ -10,6 +10,8 @@ import { featureEnabled } from "../config.js";
 import { resolveGuildRoom } from "../guildRooms.js";
 import { PRELOADED_MEETS } from "../preloadedMeets.js";
 import { logBlocked, logMeetCreated, logRoomPosted, logFailure } from "../logger.js";
+import { roomSlotForAlias } from "../roomNames.js";
+import { findSquadRoleId } from "./squad.js";
 
 /**
  * The standing-room code for a slot, per server.
@@ -40,6 +42,17 @@ export async function handleTypedRoom(interaction, slotKey) {
   const name = interaction.commandName ?? "";
   // The hangout topic / quiet tail the parser lifted off the typed words.
   const post = topicOptionsFor(interaction);
+  if (post.pingMode === "squad") post.squadRoleId = findSquadRoleId(interaction.guild);
+
+  // A topic whose first word is a room alias (`meet gaming`) routes to that
+  // named standing room instead of the typed slot. The topic still shows
+  // in the header; only the room changes.
+  let effectiveSlot = slotKey;
+  if (interaction.guildId && post.topic) {
+    const word = post.topic.split(/\s+/)[0];
+    const aliasSlot = await roomSlotForAlias(interaction.guildId, word).catch(() => null);
+    if (aliasSlot) effectiveSlot = aliasSlot;
+  }
 
 
     // Anti-spam gate runs BEFORE any room is minted, so a burst of spam
@@ -50,7 +63,7 @@ export async function handleTypedRoom(interaction, slotKey) {
     if (wait > 0) {
       await logBlocked({
         command: name,
-        slot: slotKey,
+        slot: effectiveSlot,
         guildId: interaction.guildId ?? null,
         channelId: interaction.channelId,
         user: interaction.user?.username,
@@ -64,7 +77,7 @@ export async function handleTypedRoom(interaction, slotKey) {
 
     let code = null;
     try {
-      code = await roomCodeFor(interaction.guildId ?? null, slotKey);
+      code = await roomCodeFor(interaction.guildId ?? null, effectiveSlot);
     } catch (err) {
       // Google refused or rate limited the mint. Rather than leaving
       // everyone in the channel without a link, fall back to a pooled one.
@@ -72,12 +85,12 @@ export async function handleTypedRoom(interaction, slotKey) {
       code = fallback.meetingCode;
       await logFailure({
         command: name,
-        slot: slotKey,
+        slot: effectiveSlot,
         guildId: interaction.guildId ?? null,
         user: interaction.user?.username,
         reason: err.message,
         fellBackTo: code,
-        summary: `Couldn't mint room ${slotKey} for server ${interaction.guildId}, posted a pooled link instead.`,
+        summary: `Couldn't mint room ${effectiveSlot} for server ${interaction.guildId}, posted a pooled link instead.`,
       });
     }
 

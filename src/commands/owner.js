@@ -21,6 +21,11 @@ export async function handleOwnerOnly(interaction, kind) {
     return;
   }
 
+  // past here the scans can outlast Discord's 3-second interaction
+  // deadline, so defer once the owner check has passed (refusals above
+  // stay instant). Typed invocations defer harmlessly into a reply.
+  await interaction.deferReply?.();
+
   if (kind === "globalroster") {
     const rows = await rosterEverywhere(interaction.client);
     await safeReply(interaction, renderRoster(rows));

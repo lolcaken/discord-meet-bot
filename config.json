@@ -17,14 +17,19 @@
     "roster": true,
     "globalroster": true,
     "globallast": true,
-    "giverole": true
+    "giverole": true,
+    "roomname": true,
+    "rooms": true,
+    "pingme": true,
+    "leaderboard": true,
+    "recent": true,
+    "privatemeet": true
   },
 
   "features": {
     "standingRooms": true,
     "participantCounter": true,
     "participantNames": true,
-    "liveNames": true,
     "callRecap": true,
     "webhookLogging": true,
     "quietMode": true,

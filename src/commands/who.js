@@ -3,7 +3,7 @@ import { renderPresence } from "../presence.js";
 import { where, scopeOf } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
 import { findLiveCalls } from "../liveCalls.js";
-import { serverCodesFor } from "../serverCodes.js";
+import { serverCodesFor, allPrivateCodes } from "../serverCodes.js";
 import { logEvent, logBlocked } from "../logger.js";
 
 /**
@@ -30,6 +30,10 @@ export async function handleWho(interaction, { listRecords, inspect } = {}) {
     return;
   }
 
+  // The scan below can take longer than Discord's 3-second interaction
+  // deadline; defer first (typed invocations defer harmlessly into a reply).
+  await interaction.deferReply?.();
+
   // The same scan /last does, and the same cost, so the same kind of gate.
   const wait = cooldowns.who.remaining(interaction.channelId);
   if (wait > 0) {
@@ -48,8 +52,15 @@ export async function handleWho(interaction, { listRecords, inspect } = {}) {
 
   const scope = scopeOf(interaction);
   const mine = await serverCodesFor(scope);
+  // Private calls never surface here, whichever server or DM they belong
+  // to: `who` scans the whole account, so the exclusion is account-wide.
+  const privateCodes = await allPrivateCodes().catch(() => new Set());
 
-  const scan = await findLiveCalls({ listRecords, inspect });
+  const scan = await findLiveCalls({
+    listRecords,
+    inspect,
+    accept: (call) => !(call.code && privateCodes.has(String(call.code).toLowerCase())),
+  });
   const call = scan.call;
 
   if (!call) {

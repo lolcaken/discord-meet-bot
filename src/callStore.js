@@ -1,4 +1,4 @@
-import { fileIn, readJson, writeJson, listScopes } from "./dataPaths.js";
+import { fileIn, readJson, updateJson, listScopes } from "./dataPaths.js";
 
 /**
  * The calls the bot has seen, one file per server (or per DM user).
@@ -50,19 +50,22 @@ export async function findCall(scope, conferenceId) {
  * was reposted most recently.
  */
 export async function recordCall(scope, call) {
-  const calls = await loadCalls(scope);
-  if (calls.some((c) => c?.conferenceId === call?.conferenceId)) {
-    return calls.find((c) => c?.conferenceId === call?.conferenceId);
-  }
-
-  const entry = {
-    reportedAt: null,
-    attendees: null,
-    ...call,
-  };
-
-  await writeJson(file(scope), [entry, ...calls].slice(0, MAX_ENTRIES));
-  return entry;
+  let result = null;
+  await updateJson(file(scope), [], (calls) => {
+    const list = Array.isArray(calls) ? calls : [];
+    const existing = list.find((c) => c?.conferenceId === call?.conferenceId);
+    if (existing) {
+      result = existing;
+      return undefined; // first one wins; nothing to write
+    }
+    result = {
+      reportedAt: null,
+      attendees: null,
+      ...call,
+    };
+    return [result, ...list].slice(0, MAX_ENTRIES);
+  });
+  return result;
 }
 
 /**
@@ -73,24 +76,31 @@ export async function recordCall(scope, call) {
  * get retried on every sweep forever.
  */
 export async function markAttempt(scope, conferenceId) {
-  const calls = await loadCalls(scope);
-  const next = calls.map((c) =>
-    c?.conferenceId === conferenceId ? { ...c, attempts: (c.attempts ?? 0) + 1 } : c
-  );
-  await writeJson(file(scope), next);
-  return next.find((c) => c?.conferenceId === conferenceId) ?? null;
+  let found = null;
+  await updateJson(file(scope), [], (calls) => {
+    const list = Array.isArray(calls) ? calls : [];
+    const next = list.map((c) => {
+      if (c?.conferenceId !== conferenceId) return c;
+      found = { ...c, attempts: (c.attempts ?? 0) + 1 };
+      return found;
+    });
+    return next;
+  });
+  return found;
 }
 
 /**
  * Marks a call as reported, keeping the attendees for the history.
  */
 export async function markReported(scope, conferenceId, { reportedAt, attendees } = {}) {
-  const calls = await loadCalls(scope);
-  const next = calls.map((c) =>
-    c?.conferenceId === conferenceId
-      ? { ...c, reportedAt: reportedAt ?? c.reportedAt, attendees: attendees ?? c.attendees }
-      : c
-  );
-  await writeJson(file(scope), next);
-  return next.find((c) => c?.conferenceId === conferenceId) ?? null;
+  let found = null;
+  await updateJson(file(scope), [], (calls) => {
+    const list = Array.isArray(calls) ? calls : [];
+    return list.map((c) => {
+      if (c?.conferenceId !== conferenceId) return c;
+      found = { ...c, reportedAt: reportedAt ?? c.reportedAt, attendees: attendees ?? c.attendees };
+      return found;
+    });
+  });
+  return found;
 }

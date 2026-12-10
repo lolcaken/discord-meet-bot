@@ -64,13 +64,14 @@ const typed = [...table.matchAll(/`([a-z0-9]+)`/g)].map((m) => m[1]);
 const KNOWN_TYPED = new Set([
   "cd", "meet", "meet2", "meet3", "meet4", "rand", "last", "servers",
   "roster", "globalroster", "globallast", "giverole",
+  "rooms", "pingme", "leaderboard", "lb", "recent", "privatemeet",
 ]);
 const unknown = [...new Set(typed)].filter((n) => !KNOWN_TYPED.has(n) && !commands.includes(n));
 check("no invented commands in the table", unknown, []);
 
 say("\n=== the README says the same thing the code does ===");
-check("there are 10 registered commands", commands.length, 10);
-check("the table has 13 rows", rows.length, 13);
+check("there are 16 registered commands", commands.length, 16);
+check("the table has 19 rows", rows.length, 19);
 check("`last` is typed-only, with no slash form",
   table.includes("| `last` | — |"), true);
 

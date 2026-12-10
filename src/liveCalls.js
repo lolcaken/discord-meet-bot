@@ -16,6 +16,9 @@ import { countInside } from "./liveMeetings.js";
 /** How many recent calls to look at before giving up. */
 export const DEFAULT_SCAN_LIMIT = 8;
 
+/** Spaces inspected at once. Four keeps the scan snappy without bursting Google's limits. */
+export const SCAN_CONCURRENCY = 4;
+
 /**
  * The space a conference record refers to.
  *
@@ -49,27 +52,46 @@ export async function findLiveCalls({
   inspect = countInside,
   limit = DEFAULT_SCAN_LIMIT,
   accept = () => true,
+  concurrency = SCAN_CONCURRENCY,
 } = {}) {
   const records = await listRecords({ pageSize: limit });
-  let checked = 0;
-  let unreadable = 0;
 
+  // Already-ended records can never be live, so they never cost an inspect
+  // call. Records with no readable space name are skipped the same way.
+  const candidates = [];
   for (const record of Array.isArray(records) ? records.slice(0, limit) : []) {
     const space = spaceNameOf(record);
-    if (!space) continue;
+    if (!space || record?.endTime) continue;
+    candidates.push({ record, space });
+  }
 
-    checked++;
-    let result;
-    try {
-      result = await inspect({ name: space });
-    } catch {
-      // A space the account cannot read is not a reason to stop the scan.
-      unreadable++;
-      continue;
+  // Inspect concurrently (bounded), keeping each result in its original
+  // newest-first slot: the winner below is still the newest live call,
+  // however fast the slower spaces answer. `checked` is every candidate
+  // looked at; `unreadable` counts throws *and* `{kind:"unreadable"}`
+  // results, which is what the real inspect returns instead of throwing.
+  const results = new Array(candidates.length);
+  let unreadable = 0;
+  let next = 0;
+  const workers = Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length || 1)) }, async () => {
+    while (next < candidates.length) {
+      const i = next++;
+      try {
+        results[i] = await inspect({ name: candidates[i].space });
+      } catch {
+        results[i] = null;
+      }
+      if (results[i] == null || results[i]?.kind === "unreadable") unreadable++;
     }
+  });
+  await Promise.all(workers);
 
+  const checked = candidates.length;
+  for (let i = 0; i < candidates.length; i++) {
+    const result = results[i];
     if (result?.kind !== "live") continue;
 
+    const { record, space } = candidates[i];
     const call = {
       space,
       conferenceId: record.name ?? null,
@@ -77,6 +99,7 @@ export async function findLiveCalls({
       uri: result.space?.meetingUri ?? null,
       count: result.count,
       participants: result.participants ?? [],
+      names: result.names ?? [],
       startedAt: record.startTime ?? null,
     };
 

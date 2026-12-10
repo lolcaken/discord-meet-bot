@@ -1,5 +1,6 @@
 import { loadAllCalls, markReported, markAttempt } from "./callStore.js";
-import { renderReport } from "./callReport.js";
+import { renderReport, humanDuration } from "./callReport.js";
+import { COUNTER_EMOJI } from "./presence.js";
 import { getConferenceRecord, listParticipants } from "./googleMeet.js";
 import { logEvent, logFailure } from "./logger.js";
 
@@ -81,6 +82,26 @@ export async function sweepCalls({
       );
     }
 
+    // Private calls started in a server never get a public recap: the
+    // report would land in a server channel naming a call only certain
+    // people were sent. Mark it handled so the sweep moves on; private
+    // calls filed under a DM scope still recap in that DM.
+    if (call.private === true && call.__scope?.guildId) {
+      await markReported(call.__scope, call.conferenceId, {
+        reportedAt: new Date(now).toISOString(),
+        attendees,
+      });
+      reported++;
+      await logEvent("info", "call.ended_private_skipped", {
+        guildId: call.__scope.guildId,
+        channelId: call.channelId ?? null,
+        meetingCode: call.code ?? null,
+        peopleCount: attendees.length,
+        summary: `Private call ${call.code ?? ""} ended; recap kept out of the server channel.`,
+      });
+      continue;
+    }
+
     const report = renderReport({
       code: call.code,
       participants: attendees,
@@ -88,7 +109,9 @@ export async function sweepCalls({
       endedAt: record.endTime,
     });
 
-    const posted = await postReport(client, call, report);
+    const startedMs = Date.parse(record.startTime ?? call.startedAt ?? endedMs);
+    const callLengthMs = Number.isNaN(startedMs) ? 0 : Math.max(0, endedMs - startedMs);
+    const posted = await postReport(client, call, report, callLengthMs);
     if (!posted) {
       failed++;
       await markAttempt(call.__scope, call.conferenceId);
@@ -106,7 +129,7 @@ export async function sweepCalls({
       channelId: call.channelId ?? null,
       meetingCode: call.code ?? null,
       peopleCount: attendees.length,
-      callLengthMs: endedMs - Date.parse(record.startTime ?? call.startedAt ?? endedMs),
+      callLengthMs,
       summary: `Reported ${attendees.length} person(s) in ${call.code ?? "a call"}.`,
     });
   }
@@ -115,10 +138,30 @@ export async function sweepCalls({
 }
 
 /**
- * Posts the report as a reply to the original meeting message, so it hangs
- * off the call it is about.
+ * Rewrites the original post's presence line to `Call ended (<duration>)`,
+ * so scrolling back to the link does not show a stale live headcount.
+ * Best-effort only: a missing message, no presence line, or a failed edit
+ * changes nothing about the report itself. The watcher also stops editing
+ * a message whose last line reads this way (see watchParticipants).
  */
-async function postReport(client, call, report) {
+async function markEndedOnOriginal(original, durationMs) {
+  try {
+    const content = original?.content;
+    if (typeof content !== "string" || !content || typeof original.edit !== "function") return;
+    const lines = content.split("\n");
+    if (!(lines[lines.length - 1] ?? "").startsWith(COUNTER_EMOJI)) return;
+    lines[lines.length - 1] = `Call ended (${humanDuration(durationMs)})`;
+    await original.edit({ content: lines.join("\n"), allowedMentions: { parse: [] } });
+  } catch (err) {
+    console.error(`Couldn't mark the original post ended for ${original?.id ?? "?"}:`, err?.message ?? err);
+  }
+}
+
+/**
+ * Posts the report as a reply to the original meeting message, so it hangs
+ * off the call it is about, and marks that message's presence line ended.
+ */
+async function postReport(client, call, report, durationMs = 0) {
   try {
     const channel = await client.channels.fetch(call.channelId);
     if (!channel) return false;
@@ -131,8 +174,10 @@ async function postReport(client, call, report) {
       const original = await channel.messages.fetch(call.messageId).catch(() => null);
       if (original?.reply) {
         await original.reply(payload);
+        await markEndedOnOriginal(original, durationMs);
         return true;
       }
+      if (original) await markEndedOnOriginal(original, durationMs);
     }
 
     // The original message is gone, or never existed. The report still goes

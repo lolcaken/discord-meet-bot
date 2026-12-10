@@ -2,6 +2,7 @@ import { countInside, CHECK_PER_GUILD } from "./liveMeetings.js";
 import { renderPresence } from "./presence.js";
 import { spacesForEveryGuild, allSpaces } from "./spaceRegistry.js";
 import { readScopeInfo } from "./scopeInfo.js";
+import { listScopes } from "./dataPaths.js";
 
 /**
  * The view across every server the bot is in.
@@ -14,39 +15,78 @@ import { readScopeInfo } from "./scopeInfo.js";
  * same ones the participant counter already makes.
  */
 
+/** Guild scans run this many at a time in `liveMeetingsEverywhere`. */
+export const GLOBAL_SCAN_CONCURRENCY = 6;
+
 /**
  * Every live meeting across every server the bot is in, newest first within
  * each server.
  *
+ * Guilds are scanned concurrently (bounded), while each guild's own spaces
+ * are still walked newest-first and stop at its first live call — so the
+ * per-server answer is unchanged, just reached without waiting on every
+ * other server in turn.
+ *
  * @param client the Discord client, used for server names
  * @param options.scope restrict to one guild (used by the per-server command)
+ * @param options.inspect how to read a space (the Meet API, in production)
  */
-export async function liveMeetingsEverywhere(client, { scope = null, perGuild = CHECK_PER_GUILD } = {}) {
+export async function liveMeetingsEverywhere(
+  client,
+  { scope = null, perGuild = CHECK_PER_GUILD, inspect = countInside, concurrency = GLOBAL_SCAN_CONCURRENCY } = {}
+) {
   const guilds = scope
     ? [{ guildId: scope, entries: await allSpaces({ guildId: scope }) }]
     : await spacesForEveryGuild();
 
-  const found = [];
-  for (const { guildId, entries } of guilds) {
-    const guild = client.guilds.cache.get(guildId);
-    const info = await readScopeInfo({ guildId });
-
-    for (const entry of entries.slice(0, perGuild)) {
-      const result = await countInside(entry);
-      if (result.kind !== "live") continue; // unreadable, or nobody in it
-
-      found.push({
-        guildId,
-        guildName: guild?.name ?? info?.name ?? guildId,
-        entry,
-        count: result.count,
-        participants: result.participants ?? [],
-      });
-      // One live meeting per server: the newest one with people in it. A server
-      // with two live calls is rare, and reporting both would bury the answer.
-      break;
+  // DM scopes ride along in the global view: a private call started in a
+  // DM leaves its spaces.json under data/dms/<userId>/, and the owner
+  // asking "what is live everywhere" should still see it, labelled DM.
+  if (!scope) {
+    for (const found of await listScopes()) {
+      if (!found.userId) continue;
+      const entries = await allSpaces({ userId: found.userId });
+      if (entries.length) guilds.push({ guildId: null, userId: found.userId, entries });
     }
   }
+
+  const foundByGuild = new Array(guilds.length).fill(null);
+  let nextGuild = 0;
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(concurrency, guilds.length || 1)) },
+    async () => {
+      while (nextGuild < guilds.length) {
+        const gi = nextGuild++;
+        const { guildId, userId, entries } = guilds[gi];
+        const guild = guildId ? client.guilds.cache.get(guildId) : null;
+        const info = await readScopeInfo(guildId ? { guildId } : { userId });
+
+        for (const entry of entries.slice(0, perGuild)) {
+          const result = await inspect(entry);
+          if (result.kind !== "live") continue; // unreadable, or nobody in it
+
+          foundByGuild[gi] = {
+            guildId: guildId ?? null,
+            userId: userId ?? null,
+            guildName: guildId
+              ? (guild?.name ?? info?.name ?? guildId)
+              : `DM (${info?.username ?? info?.displayName ?? userId})`,
+            entry,
+            count: result.count,
+            participants: result.participants ?? [],
+            names: result.names ?? [],
+            private: entry.private === true,
+          };
+          // One live meeting per server: the newest one with people in it. A server
+          // with two live calls is rare, and reporting both would bury the answer.
+          break;
+        }
+      }
+    }
+  );
+  await Promise.all(workers);
+
+  const found = foundByGuild.filter(Boolean);
 
   // Busiest call first, so the one with the most people in it is the one the
   // owner sees at the top.
@@ -125,7 +165,7 @@ export function renderLiveMeetings(found) {
   const lines = [`live meetings - ${found.length}`];
   for (const item of found) {
     lines.push("");
-    lines.push(`${item.guildName}`);
+    lines.push(`${item.guildName}${item.private ? " (private)" : ""}`);
     // The names, when there are any. The count is always right; the list of
     // names is only ever the first few.
     const names = item.participants?.length

@@ -67,16 +67,25 @@ export function createWebhookQueue({ post, fetchImpl = fetch, now = () => Date.n
   const wait = sleepImpl ?? sleep;
   const minGapMs = Math.ceil(60_000 / cfg.maxPerMinute);
 
-  const queue = [];
-  let draining = false;
-  let lastSentAt = 0;
-  let pausedUntil = 0;
-  let disabledReason = null;
+  // One lane per webhook URL. The activity webhook and the error webhook can
+  // be different URLs with different fates: a 404 or a 429 pause on one must
+  // never disable or hold up the other. Counters stay global; pacing,
+  // pausing, backlog and the fatal-disable flag are per lane.
+  const lanes = new Map();
   let dropped = 0;
   let retries = 0;
   let rateLimits = 0;
 
   const note = (message) => console.error(`[webhook] ${message}`);
+
+  function laneFor(url) {
+    let lane = lanes.get(url);
+    if (!lane) {
+      lane = { queue: [], draining: false, lastSentAt: 0, pausedUntil: 0, disabledReason: null };
+      lanes.set(url, lane);
+    }
+    return lane;
+  }
 
   /** Emit one post, returning what happened so the worker can decide. */
   async function deliver(item) {
@@ -107,23 +116,23 @@ export function createWebhookQueue({ post, fetchImpl = fetch, now = () => Date.n
     return { done: false, retryable: true, status: response.status, body };
   }
 
-  async function post(item) {
+  async function post(item, lane) {
     for (let attempt = 1; ; attempt++) {
-      // Hold the whole queue open if a 429 told us to.
-      const hold = pausedUntil - now();
+      // Hold this lane open if a 429 told us to.
+      const hold = lane.pausedUntil - now();
       if (hold > 0) await wait(hold);
 
       // Pace to stay under the ceiling.
-      const gap = minGapMs - (now() - lastSentAt);
+      const gap = minGapMs - (now() - lane.lastSentAt);
       if (gap > 0) await wait(gap);
-      lastSentAt = now();
+      lane.lastSentAt = now();
 
       try {
         const result = await deliver(item);
 
         if (result.fatal) {
-          disabledReason = `HTTP ${result.status} - the webhook is gone or the URL is wrong`;
-          note(`disabled: ${disabledReason}`);
+          lane.disabledReason = `HTTP ${result.status} - the webhook is gone or the URL is wrong`;
+          note(`disabled: ${lane.disabledReason}`);
           return true;
         }
         if (result.done) return true;
@@ -132,8 +141,8 @@ export function createWebhookQueue({ post, fetchImpl = fetch, now = () => Date.n
           // No retry_after means Discord gave us something unreadable; fall back
           // to a full window rather than hammering it immediately.
           const waitMs = result.retryAfter ?? minGapMs * 3;
-          pausedUntil = now() + waitMs;
-          note(`rate limited, pausing the queue ${Math.ceil(waitMs / 1000)}s`);
+          lane.pausedUntil = now() + waitMs;
+          note(`rate limited, pausing this webhook ${Math.ceil(waitMs / 1000)}s`);
           retries++;
           continue; // same item, no attempt consumed: this isn't a failure
         }
@@ -158,51 +167,59 @@ export function createWebhookQueue({ post, fetchImpl = fetch, now = () => Date.n
     }
   }
 
-  async function drain() {
-    if (draining) return;
-    draining = true;
+  async function drain(lane) {
+    if (lane.draining) return;
+    lane.draining = true;
     try {
-      while (queue.length) {
-        // A fatal failure disables the queue; keep the backlog for inspection
-        // rather than hammering a webhook that no longer exists.
-        if (disabledReason) break;
-        const item = queue[0];
-        await post(item);
+      while (lane.queue.length) {
+        // A fatal failure disables this lane only; keep its backlog for
+        // inspection rather than hammering a webhook that no longer exists.
+        // Other lanes (the error webhook, say) keep draining.
+        if (lane.disabledReason) break;
+        const item = lane.queue[0];
+        await post(item, lane);
         // post() returns true once the item is settled (delivered, given up on,
         // or the webhook died), so shift either way.
-        queue.shift();
+        lane.queue.shift();
       }
     } finally {
-      draining = false;
+      lane.draining = false;
     }
   }
 
+  const anyDisabled = () =>
+    [...lanes.values()].find((l) => l.disabledReason)?.disabledReason ?? null;
+  const pendingTotal = () => [...lanes.values()].reduce((n, l) => n + l.queue.length, 0);
+  const anyDraining = () => [...lanes.values()].some((l) => l.draining);
+
   return {
-    /** Add one post. Never throws, never blocks. */
+    /** Add one post to its URL's lane. Never throws, never blocks. */
     enqueue(item) {
-      if (disabledReason) return;
-      // Full queue: the oldest log is the least useful, so it goes first and
+      const lane = laneFor(item.url);
+      if (lane.disabledReason) return;
+      // Full lane: the oldest log is the least useful, so it goes first and
       // the loss is counted rather than silent.
-      if (queue.length >= cfg.queueMax) {
-        queue.shift();
+      if (lane.queue.length >= cfg.queueMax) {
+        lane.queue.shift();
         dropped++;
       }
-      queue.push(item);
-      void drain();
+      lane.queue.push(item);
+      void drain(lane);
     },
 
     /** Live counters, for tests and the /servers style introspection. */
     stats: () => ({
-      pending: queue.length,
+      pending: pendingTotal(),
       dropped,
       retries,
       rateLimits,
-      disabledReason,
+      disabledReason: anyDisabled(),
     }),
 
-    /** Test seam: let the worker settle. */
+    /** Test seam: let every lane settle. */
     async idle() {
-      while (draining || (queue.length && !disabledReason)) await wait(5);
+      while (anyDraining() || [...lanes.values()].some((l) => l.queue.length && !l.disabledReason))
+        await wait(5);
     },
   };
 }

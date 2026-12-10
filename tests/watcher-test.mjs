@@ -16,7 +16,7 @@ process.env.GOOGLE_CLIENT_ID ??= "test-client";
 process.env.GOOGLE_CLIENT_SECRET ??= "test-secret";
 process.env.GOOGLE_REFRESH_TOKEN ??= "test-refresh";
 
-const { watchParticipants } = await import("../src/watchParticipants.js");
+const { watchParticipants, activeWatchCount } = await import("../src/watchParticipants.js");
 
 const out = [];
 const say = (s) => { out.push(s); writeFileSync(new URL("watcher-test.txt", import.meta.url), out.join("\n") + "\n", "utf8"); };
@@ -186,6 +186,64 @@ say("\n=== a call that never starts is not recorded ===");
   await sleep(30);
   watcher.stop();
   check("it recorded nothing", recorded.length, 0);
+}
+
+say("\n=== one poller per space, however many posts watch it ===");
+{
+  const m1 = makeMessage();
+  const m2 = makeMessage();
+  m2.message.id = "msg-2";
+  let calls = 0;
+  const inspect = async () => { calls++; return liveResult([alice]); };
+  const w1 = watchParticipants(m1.message, "spaces/dedupe", { intervalMs: 5, inspect });
+  const w2 = watchParticipants(m2.message, "spaces/dedupe", { intervalMs: 5, inspect });
+  await sleep(40);
+
+  check("one active watcher for the space", activeWatchCount(), 1);
+  check("both messages were edited", m1.edits.length > 0 && m2.edits.length > 0, true);
+  check("polling stayed single-poller sized", calls <= 14, true);
+
+  w1.stop();
+  check("detaching one message keeps the watcher for the other", activeWatchCount(), 1);
+  w2.stop();
+  check("detaching the last message stops the watcher", activeWatchCount(), 0);
+}
+
+say("\n=== a transient failure does not kill the counter ===");
+{
+  const m = makeMessage();
+  let calls = 0;
+  const watcher = watchParticipants(m.message, "spaces/transient", {
+    intervalMs: 5,
+    inspect: async () => {
+      calls++;
+      if (calls <= 2) throw new Error("Google Meet API error (500): blip");
+      return liveResult([alice]);
+    },
+  });
+  await sleep(60);
+  watcher.stop();
+
+  check("it recovered and edited", m.edits.length > 0, true);
+  check("the recovered edit names Alice", m.edits[m.edits.length - 1]?.includes("Alice"), true);
+}
+
+say("\n=== three failed polls in a row stop the watcher ===");
+{
+  const m = makeMessage();
+  let calls = 0;
+  const watcher = watchParticipants(m.message, "spaces/always500", {
+    intervalMs: 5,
+    inspect: async () => { calls++; throw new Error("Google Meet API error (500): down"); },
+  });
+  await sleep(60);
+  const atStop = calls;
+  await sleep(30);
+  watcher.stop();
+
+  check("polling stopped after the failures", calls, atStop);
+  check("it stopped having failed, not run forever", atStop <= 5, true);
+  check("it never edited", m.edits.length, 0);
 }
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);

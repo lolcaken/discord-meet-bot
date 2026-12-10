@@ -1,4 +1,4 @@
-import { fileIn, readJson, writeJson, listScopes } from "./dataPaths.js";
+import { fileIn, readJson, updateJson, listScopes } from "./dataPaths.js";
 
 /**
  * Pending /schedule entries, one file per server (or per DM user).
@@ -35,14 +35,17 @@ export async function loadSchedules(scope) {
  * schedule: { runAt, channelId, guildId, title, notifyRoleId, requestedBy }
  */
 export async function addSchedule(scope, schedule) {
-  const schedules = await loadSchedules(scope);
   const entry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ...schedule };
-  await writeJson(file(scope), [...schedules, entry]);
+  await updateJson(file(scope), [], (schedules) => [
+    ...(Array.isArray(schedules) ? schedules : []),
+    entry,
+  ]);
   return entry;
 }
 
 /** Removes a schedule by id. Call this once it has fired. */
 export async function removeSchedule(scope, id) {
-  const schedules = await loadSchedules(scope);
-  await writeJson(file(scope), schedules.filter((s) => s?.id !== id));
+  await updateJson(file(scope), [], (schedules) =>
+    (Array.isArray(schedules) ? schedules : []).filter((s) => s?.id !== id)
+  );
 }

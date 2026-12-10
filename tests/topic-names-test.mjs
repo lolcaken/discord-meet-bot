@@ -75,10 +75,12 @@ const fakeInteraction = (strings, booleans = {}) => ({
 });
 check("topic and ping false",
   topicOptionsFor(fakeInteraction({ topic: "movie night" }, { ping: false })),
-  { topic: "movie night", ping: false });
-check("ping defaults to true", topicOptionsFor(fakeInteraction({})), { topic: null, ping: true });
+  { topic: "movie night", ping: false, pingMode: "quiet" });
+check("ping defaults to true", topicOptionsFor(fakeInteraction({})),
+  { topic: null, ping: true, pingMode: "everyone" });
 check("the legacy title still works as a topic",
-  topicOptionsFor(fakeInteraction({ title: "standup" })), { topic: "standup", ping: true });
+  topicOptionsFor(fakeInteraction({ title: "standup" })),
+  { topic: "standup", ping: true, pingMode: "everyone" });
 check("topic wins over title",
   topicOptionsFor(fakeInteraction({ topic: "movie", title: "standup" })).topic, "movie");
 
@@ -89,15 +91,17 @@ check("both new switches ship on",
 check("bare meet is unchanged", parsed("meet"), { name: "meet", options: { name: "meet" } });
 check("meet with a topic", parsed("meet movie night")?.options,
   { name: "meet", topic: "movie night" });
-check("meet quiet", parsed("meet quiet")?.options, { name: "meet", ping: false });
+check("meet quiet", parsed("meet quiet")?.options, { name: "meet", ping: false, ping_mode: "quiet" });
 check("meet2 quiet valorant", parsed("meet2 quiet valorant")?.options,
-  { name: "meet2", ping: false, topic: "valorant" });
+  { name: "meet2", ping: false, ping_mode: "quiet", topic: "valorant" });
 check("cd quiet is the meet alias, quiet", parsed("cd quiet sync")?.options,
-  { name: "meet", ping: false, topic: "sync" });
+  { name: "meet", ping: false, ping_mode: "quiet", topic: "sync" });
 check("rand with a topic", parsed("rand movie night")?.options,
   { name: "rand", topic: "movie night" });
 check("keywords are case-insensitive, topic keeps its case",
-  parsed("MEET QUIET Movie  Night")?.options, { name: "meet", ping: false, topic: "Movie Night" });
+  parsed("MEET QUIET Movie  Night")?.options, { name: "meet", ping: false, ping_mode: "quiet", topic: "Movie Night" });
+check("meet squad sets squad mode and consumes the word",
+  parsed("meet squad movie night")?.options, { name: "meet", ping_mode: "squad", topic: "movie night" });
 check("mentions cannot ride in on a topic",
   parsed("meet @everyone <@&123456789012345678> movie @here")?.options.topic, "movie");
 check("a long typed topic is capped",
@@ -123,7 +127,8 @@ say("\n=== quiet is only quiet while quietMode is on ===");
     writeFileSync(configPath, original);
     loadConfig({ reload: true });
   }
-  check("and quiet works again after", parsed("meet quiet")?.options, { name: "meet", ping: false });
+  check("and quiet works again after", parsed("meet quiet")?.options,
+    { name: "meet", ping: false, ping_mode: "quiet" });
 }
 
 say("\n=== countInside names the active participants ===");

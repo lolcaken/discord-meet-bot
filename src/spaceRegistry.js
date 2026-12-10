@@ -1,4 +1,4 @@
-import { fileIn, readJson, writeJson, listScopes } from "./dataPaths.js";
+import { fileIn, readJson, updateJson, listScopes } from "./dataPaths.js";
 
 /**
  * Meetings the bot handed out, one file per server (or per DM user), so
@@ -24,14 +24,14 @@ const file = (scope) => fileIn(scope, "spaces.json");
  */
 export async function rememberSpace(scope, entry) {
   const target = file(scope);
-  const entries = await readJson(target, []);
-  const next = [
-    { ...entry, at: new Date().toISOString() },
-    ...(Array.isArray(entries) ? entries : []).filter((e) => e?.name !== entry?.name),
-  ].slice(0, MAX_ENTRIES);
-
-  await writeJson(target, next);
-  return next;
+  // Serialized read-modify-write: two meetings handed out together in the
+  // same server must both survive.
+  return updateJson(target, [], (entries) =>
+    [
+      { ...entry, at: new Date().toISOString() },
+      ...(Array.isArray(entries) ? entries : []).filter((e) => e?.name !== entry?.name),
+    ].slice(0, MAX_ENTRIES)
+  );
 }
 
 /** Most recently handed-out space in a scope, optionally within one channel. */

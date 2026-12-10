@@ -37,16 +37,21 @@ const DEFAULTS = {
     globalroster: true,
     globallast: true,
     giverole: true,
+    roomname: true,
+    rooms: true,
+    pingme: true,
+    leaderboard: true,
+    recent: true,
+    privatemeet: true,
   },
   features: {
     standingRooms: true,
     participantCounter: true,
     // Whether the live counter on the posted message names the people in
-    // the call, in parentheses, rather than showing just the count.
+    // the call, in parentheses, rather than showing just the count. This
+    // is the one canonical switch; the older `liveNames` key is still
+    // accepted in config.json as a fallback (see loadConfig).
     participantNames: true,
-    // Whether the live counter names the people in the call, rather than
-    // just counting them.
-    liveNames: true,
     // Whether the bot posts a report of who was in a call once it ends.
     callRecap: true,
     webhookLogging: true,
@@ -141,6 +146,14 @@ export function loadConfig({ reload = false } = {}) {
     limits: mergeSection(DEFAULTS.limits, raw.limits, "limits", warnings),
   };
 
+  // Legacy fallback: `liveNames` was the original name for the participant
+  // names switch. An old config that sets only liveNames keeps working;
+  // an explicit participantNames always wins over it.
+  const legacyNames = raw.features?.liveNames;
+  if (typeof legacyNames === "boolean" && typeof raw.features?.participantNames !== "boolean") {
+    cached.features.participantNames = legacyNames;
+  }
+
   for (const warning of warnings) console.warn(`[config] ${warning}`);
 
   return cached;
@@ -154,9 +167,10 @@ export function commandEnabled(name) {
   return commands[name] === true;
 }
 
-/** Is this feature switched on? */
+/** Is this feature switched on? `liveNames` is the legacy alias of `participantNames`. */
 export function featureEnabled(name) {
   const { features } = loadConfig();
+  if (name === "liveNames") return features.participantNames === true;
   return features[name] === true;
 }
 

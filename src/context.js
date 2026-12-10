@@ -11,7 +11,7 @@ export const isMainGuild = (guildId) => guildId === MAIN_GUILD_ID;
 /** Reserved for the main guild only. */
 export const MAIN_ONLY = new Set(["end"]);
 /** Fine in any server, but meaningless in a DM where there's no channel list. */
-export const GUILD_ONLY = new Set(["schedule"]);
+export const GUILD_ONLY = new Set(["schedule", "roomname", "rooms", "pingme", "leaderboard", "recent"]);
 
 /**
  * Where a command's data belongs: a server folder, or a per-user folder for a

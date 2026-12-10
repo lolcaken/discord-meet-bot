@@ -123,8 +123,9 @@ function buildEmbed(level, event, data) {
 
 /**
  * One queue for the whole process, so posts are paced, ordered, and retried
- * rather than fired in a burst that Discord rate-limits into silence. See
- * webhookQueue.js for why that matters.
+ * rather than fired in a burst that Discord rate-limits into silence. Inside
+ * it, each webhook URL drains on its own lane, so the activity webhook being
+ * dead or rate-limited never blocks error alerts. See webhookQueue.js.
  */
 let queue = null;
 

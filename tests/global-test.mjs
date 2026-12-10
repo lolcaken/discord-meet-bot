@@ -46,6 +46,7 @@ const LIVE = {
   "spaces/ccc-cccc-ccc": 2, // live with people, in server 2
   "spaces/aaa-aaaa-aaa": 0, // live but empty
   "spaces/ddd-dddd-ddd": 9, // live, but not in any server's file
+  "spaces/eee-eeee-eee": 2, // live private call, in a DM scope
 };
 
 const { liveMeetingsEverywhere, rosterEverywhere, renderRoster, renderLiveMeetings } =
@@ -123,6 +124,49 @@ check("it names the people in it", live.includes("Alice"), true);
 check("it names them all", live.includes("Bob"), true);
 check("the anonymous one is Anon", live.includes("Anon"), true);
 check("no live meetings says so", renderLiveMeetings([]), "No people active rn lol");
+
+say("\n=== the live scan: concurrent, newest per guild, busiest first ===");
+{
+  // A DM scope with a private live call, as /privatemeet in a DM leaves behind.
+  const DMU = "1550540829112795199";
+  mkdirSync(path.join(tmp, "dms", DMU), { recursive: true });
+  wf(path.join(tmp, "dms", DMU, "spaces.json"), JSON.stringify([
+    { name: "spaces/eee-eeee-eee", code: "eee-eeee-eee", uri: "https://meet.google.com/eee-eeee-eee", requestedBy: "dana", private: true, at: "2026-10-12T09:00:00.000Z" },
+  ]));
+  wf(path.join(tmp, "dms", DMU, "user.json"), JSON.stringify({ kind: "user", id: DMU, username: "dana" }));
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const inspect = async (entry) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((r) => setTimeout(r, 15));
+    inFlight--;
+    const count = LIVE[entry.name];
+    if (count === undefined) return { kind: "unreadable", error: new Error("nope") };
+    return {
+      kind: count > 0 ? "live" : "empty",
+      count,
+      participants: [],
+      names: [],
+      conferenceRecord: "conferenceRecords/x",
+      space: { name: entry.name, meetingCode: entry.code, meetingUri: entry.uri },
+    };
+  };
+
+  const foundLive = await liveMeetingsEverywhere(client, { inspect });
+  check("one live meeting per guild, DM included", foundLive.length, 3);
+  check("busiest first", foundLive.map((f) => f.count), [4, 2, 2]);
+  check("newest live per guild wins (bbb itself, not the empty aaa)",
+    foundLive.find((f) => f.guildId === G1)?.entry.code, "bbb-bbbb-bbb");
+  const dmFound = foundLive.find((f) => f.userId === DMU);
+  check("the DM private call is found", dmFound?.entry.code, "eee-eeee-eee");
+  check("it is labelled DM (dana)", dmFound?.guildName, "DM (dana)");
+  check("it is tagged private", dmFound?.private, true);
+  check("guild scans overlapped", maxInFlight > 1, true);
+  check("guild scans stayed bounded", maxInFlight <= 6, true);
+  check("render tags the private DM", renderLiveMeetings(foundLive).includes("DM (dana) (private)"), true);
+}
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);
 rmSync(tmp, { recursive: true, force: true });

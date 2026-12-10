@@ -9,7 +9,7 @@
  */
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
-import { createOpenMeetSpace } from "./src/googleMeet.js";
+import { createOpenMeetSpace } from "../src/googleMeet.js";
 
 const WANT = 40;
 const MAX_WAITS = 4; // rate-limit windows we're willing to sit through

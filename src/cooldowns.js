@@ -16,6 +16,8 @@ import { limit } from "./config.js";
  *                 recent /meet never stops someone finding a lost link.
  *   "who"       - /who does the same scan, for the same reason, so it gets
  *                 its own gate too rather than sharing /last's.
+ *   "rooms"     - /rooms reads every standing room live, so it gets a gate
+ *                 of its own rather than sharing one with whoever posted.
  *
  * Scoped per channel on purpose: two busy channels shouldn't block each other,
  * and one chatty channel is where the spam actually comes from.
@@ -27,6 +29,7 @@ export const cooldowns = {
   preloaded: createCooldown(MEET_COOLDOWN_S),
   last: createCooldown(MEET_COOLDOWN_S),
   who: createCooldown(MEET_COOLDOWN_S),
+  rooms: createCooldown(MEET_COOLDOWN_S),
 };
 
 /** Whole seconds, rounded up so it never says "0" while still blocking. */

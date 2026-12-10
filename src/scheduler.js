@@ -44,10 +44,19 @@ export function buildMeetEmbed({ space, title, requestedByTag }) {
 }
 
 export async function fireSchedule(schedule) {
+  // Scheduling switched off: never fire, and leave the entry on disk so
+  // turning it back on can still post it (overdue entries fire on re-arm).
+  if (!featureEnabled("schedules")) return;
+
   // The scope rides along on the entry, because a bare timer has no idea which
   // server it belongs to.
   const scope = schedule.__scope ?? (schedule.guildId ? { guildId: schedule.guildId } : { userId: schedule.requestedById });
-  await removeSchedule(scope, schedule.id); // remove first so a crash can't loop-fire it
+  try {
+    await removeSchedule(scope, schedule.id); // remove first so a crash can't loop-fire it
+  } catch (err) {
+    console.error(`Scheduled meeting ${schedule.id} could not be removed before firing:`, err);
+    return;
+  }
   try {
     const channel = await getClient().channels.fetch(schedule.channelId);
     const space = await takeMeeting();
@@ -92,21 +101,36 @@ export async function fireSchedule(schedule) {
   }
 }
 
+/** Largest delay setTimeout accepts before it wraps around and fires at once. */
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
 export function scheduleTimer(schedule) {
-  const delay = new Date(schedule.runAt).getTime() - Date.now();
+  // Scheduling switched off: arm nothing. (Previously only the recheck
+  // sweep consulted the switch, so a schedule created while it was off
+  // still fired from the timer armed at creation.)
+  if (!featureEnabled("schedules")) return;
+
+  const target = new Date(schedule.runAt).getTime();
+  if (Number.isNaN(target)) return;
+  const delay = target - Date.now();
   if (delay > MAX_SCHEDULE_MINUTES * 60_000) return; // will be picked up by recheck loop later
   if (pendingTimers.has(schedule.id)) return;
 
   pendingTimers.add(schedule.id);
+  // Clamp to setTimeout's ceiling and re-arm: an over-long delay handed to
+  // setTimeout unclamped wraps to ~1ms and would post the meeting now.
+  const clamped = Math.min(Math.max(delay, 0), MAX_TIMEOUT_MS);
   setTimeout(() => {
     pendingTimers.delete(schedule.id);
-    // fireSchedule guards its own body, but removeSchedule runs before that
-    // try, so a storage failure would otherwise escape as an unhandled
-    // rejection and the meeting would never post.
+    // Not actually due yet (we woke early at the clamp): re-arm and wait on.
+    if (new Date(schedule.runAt).getTime() - Date.now() > 0) {
+      scheduleTimer(schedule);
+      return;
+    }
     fireSchedule(schedule).catch((err) => {
       console.error(`Scheduled meeting ${schedule.id} failed:`, err);
     });
-  }, Math.max(delay, 0));
+  }, clamped);
 }
 
 export async function scanAndArm() {
@@ -121,12 +145,29 @@ export async function scanAndArm() {
   const now = Date.now();
   let armed = 0;
   for (const schedule of schedules) {
-    if (!schedule.runAt) continue;
-    if (new Date(schedule.runAt).getTime() <= now) {
-      await fireSchedule(schedule); // overdue (e.g. bot was offline) — fire immediately
-    } else {
-      scheduleTimer(schedule);
-      armed++;
+    // One malformed entry (bad date, dead scope) must never block the rest
+    // of the sweep — each entry gets its own try/catch and the scan moves on.
+    try {
+      if (!schedule.runAt) continue;
+      const at = new Date(schedule.runAt).getTime();
+      if (Number.isNaN(at)) {
+        console.error(`Skipping schedule ${schedule.id}: unparseable runAt ${schedule.runAt}`);
+        continue;
+      }
+      if (at <= now) {
+        await fireSchedule(schedule); // overdue (e.g. bot was offline) — fire immediately
+      } else {
+        scheduleTimer(schedule);
+        armed++;
+      }
+    } catch (err) {
+      console.error(`Schedule ${schedule.id} failed during scan (continuing):`, err);
+      await logFailure({
+        scheduleId: schedule.id,
+        channelId: schedule.channelId ?? null,
+        reason: err.message,
+        summary: "A scheduled meeting entry failed during the scan and was skipped.",
+      }).catch(() => {});
     }
   }
   return armed;

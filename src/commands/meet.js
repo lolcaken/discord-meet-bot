@@ -7,6 +7,7 @@ import { where, scopeOf, isMainGuild } from "../context.js";
 import { cooldowns, secondsLeft } from "../cooldowns.js";
 import { apiHint } from "../apiHint.js";
 import { logBlocked, logMeetCreated, logFailure } from "../logger.js";
+import { findSquadRoleId } from "./squad.js";
 
 /**
  * Mints a new space, gated by the quota-protecting "new" cooldown.
@@ -40,6 +41,7 @@ export async function handleMeet(interaction) {
     if (!space) return; // cooling down; already replied
 
     const post = topicOptionsFor(interaction);
+    if (post.pingMode === "squad") post.squadRoleId = findSquadRoleId(interaction.guild);
     const message = await interaction.editReply(meetPost(space.meetingUri, post));
 
     watchParticipants(message, space.name, {
@@ -61,6 +63,7 @@ export async function handleMeet(interaction) {
       command: "/meet",
       topic: post.topic,
       ping: post.ping,
+      pingMode: post.pingMode,
       meetingCode: space.meetingCode,
       meetingUri: space.meetingUri,
       isMainGuild: isMainGuild(interaction.guildId ?? null),
@@ -91,6 +94,7 @@ export async function handleRand(interaction) {
     const space = await takeMeetingWithCooldown(interaction);
     if (!space) return; // cooling down; already replied
     const post = topicOptionsFor(interaction);
+    if (post.pingMode === "squad") post.squadRoleId = findSquadRoleId(interaction.guild);
     const message = await interaction.editReply(meetPost(space.meetingUri, post));
     watchParticipants(message, space.name, {
       code: space.meetingCode,
@@ -111,6 +115,7 @@ export async function handleRand(interaction) {
       command: "/rand",
       topic: post.topic,
       ping: post.ping,
+      pingMode: post.pingMode,
       meetingCode: space.meetingCode,
       meetingUri: space.meetingUri,
       isMainGuild: isMainGuild(interaction.guildId ?? null),

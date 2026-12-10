@@ -85,7 +85,9 @@ say("=== the newest call with people in it wins ===");
   check("the count is right", result.call?.count, 2);
   check("the people come back", result.call?.participants, [alice, bob]);
   check("the conference id comes back", result.call?.conferenceId, "conferenceRecords/newest");
-  check("it stopped at the first live one", seen, ["listed", "spaces/newest"]);
+  // Concurrent inspection looks at both, but the newest live call still wins
+  // even when an older one answers first.
+  check("both were inspected concurrently", seen, ["listed", "spaces/newest", "spaces/older"]);
 }
 
 say("\n=== a caller can reject a live call and the scan continues ===");
@@ -201,6 +203,66 @@ say("\n=== a record with no space is skipped ===");
     inspect: async () => liveResult([alice]),
   });
   check("it found nothing", result.call, null);
+}
+
+say("\n=== ended records are skipped without costing an inspect ===");
+{
+  const inspected = [];
+  const result = await findLiveCalls({
+    listRecords: async () => [
+      record("conferenceRecords/ended", "spaces/ended", { endTime: "2026-10-20T15:00:00.000Z" }),
+      record("conferenceRecords/active", "spaces/active"),
+    ],
+    inspect: async (entry) => {
+      inspected.push(entry.name);
+      return { ...liveResult([alice]), space: spaceFor(entry.name) };
+    },
+  });
+  check("the ended record was never inspected", inspected, ["spaces/active"]);
+  check("the active call was found", result.call?.space, "spaces/active");
+  check("checked counts only inspected candidates", result.checked, 1);
+}
+
+say("\n=== an unreadable *result* (not a throw) still counts as unreadable ===");
+{
+  // countInside signals unreadable by returning {kind:"unreadable"}, never
+  // by throwing — the counter must hear that shape or `last`/`who` lie and
+  // say the room is empty during a Google outage.
+  const result = await findLiveCalls({
+    listRecords: async () => [
+      record("conferenceRecords/a", "spaces/a"),
+      record("conferenceRecords/b", "spaces/b"),
+    ],
+    inspect: async () => ({ kind: "unreadable", error: new Error("Google Meet API error (403): nope") }),
+  });
+  check("it found nothing", result.call, null);
+  check("both were checked", result.checked, 2);
+  check("both were unreadable", result.unreadable, 2);
+}
+
+say("\n=== concurrent inspection still returns the newest live call ===");
+{
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const result = await findLiveCalls({
+    listRecords: async () => [
+      record("conferenceRecords/newest", "spaces/newest"),
+      record("conferenceRecords/mid", "spaces/mid"),
+      record("conferenceRecords/oldest", "spaces/oldest"),
+    ],
+    inspect: async (entry) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      // Newest answers slowest; order must still win over speed.
+      await delay(entry.name === "spaces/newest" ? 40 : 5);
+      inFlight--;
+      return { ...liveResult([alice]), space: spaceFor(entry.name) };
+    },
+  });
+  check("the newest live call won despite answering last", result.call?.space, "spaces/newest");
+  check("inspections overlapped", maxInFlight > 1, true);
+  check("inspections stayed bounded", maxInFlight <= 4, true);
 }
 
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);

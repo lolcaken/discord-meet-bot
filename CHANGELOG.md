@@ -4,6 +4,54 @@ What changed, and why. Newest first.
 
 ---
 
+## Unreleased — friend groups, private meets, and a faster scan
+
+### New
+
+**`/privatemeet` (and typed `privatemeet`) — a link only chosen people ever see.**
+In a server the link is DM'd to the author plus whoever was picked (slash
+options, typed mentions, or an ephemeral user picker with a "Just me"
+button); the channel only ever gets a short, link-free acknowledgement.
+Closed DMs are reported by name. In a DM it just posts there. Private calls
+are recorded and logged like any other, but `last`/`who` never match them,
+server-channel recaps stay out of the channel, and the owner's
+`globallast` still lists them live, tagged `(private)` — DM ones included.
+
+**Named standing rooms.** `/roomname slot:2 name:gaming` gives a room a
+friendly alias (Manage Channels/Guild or the owner); `/rooms` lists the
+server's rooms with aliases and live headcounts, and typing `meet gaming`
+(or `qmeet gaming`) posts that room.
+
+**Call Squad.** `pingme` toggles membership of an opt-in "Call Squad" role,
+and squad ping mode (`meet squad …`, or `ping_mode: squad` on `/meet` and
+`/rand`) pings only that role instead of `@everyone`.
+
+**Hangout history.** `/leaderboard` (typed `leaderboard`/`lb`) ranks the
+server by time in calls, optionally just this week; `/recent` lists the
+latest ended calls with durations, names and relative timestamps. When the
+end-of-call report posts, the original message's live count line is
+rewritten to `Call ended (<duration>)`.
+
+### Faster and steadier
+
+- `last`/`who` skip already-ended records and inspect the rest concurrently
+  (bounded), still returning the newest live call; `globallast` scans guilds
+  concurrently and no longer risks Discord's 3-second deadline.
+- JSON stores are serialized per file with unique temp names, and corrupt
+  files are quarantined to `*.corrupt-<timestamp>` instead of being silently
+  wiped. One watcher polls each space: reposts attach instead of duplicating,
+  and one transient Google error no longer freezes the counter.
+- Log and error webhooks drain on independent lanes, so a dead activity
+  webhook can't silence error alerts. Schedules re-arm safely past the
+  `setTimeout` ceiling and one bad entry can't block the rest.
+- `/giverole` no longer crashes on the bot-member getter, and creating an
+  Administrator role is owner/administrator-only. `/end code:` only accepts
+  codes belonging to the current server. `liveNames` and
+  `participantNames` are one switch now (the old key still works).
+- `scripts/mint-codes.mjs` import path fixed.
+
+---
+
 ## Unreleased — the named-people update
 
 The big one. The bot now knows **who** is in your call, not just how many.

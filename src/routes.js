@@ -56,6 +56,13 @@ export function routeFor(name, isText) {
     // `who` answers "who is in the call right now", in the channel.
     if (name === "who") return { handler: "who" };
 
+    // Friend-group commands, typed forms.
+    if (name === "rooms") return { handler: "rooms" };
+    if (name === "pingme") return { handler: "pingme" };
+    if (name === "leaderboard") return { handler: "leaderboard" };
+    if (name === "recent") return { handler: "recent" };
+    if (name === "privatemeet") return { handler: "privateMeet" };
+
     // Matched on the word, not merely "is it text": a typed `rand` is also a
     // text command, and it must fall through to its own random branch.
     const room = ROOM.exec(name);
@@ -70,6 +77,12 @@ export function routeFor(name, isText) {
   if (name === "who") return { handler: "who" };
   if (name === "schedule") return { handler: "schedule" };
   if (name === "end") return { handler: "end" };
+  if (name === "roomname") return { handler: "roomname" };
+  if (name === "rooms") return { handler: "rooms" };
+  if (name === "pingme") return { handler: "pingme" };
+  if (name === "leaderboard") return { handler: "leaderboard" };
+  if (name === "recent") return { handler: "recent" };
+  if (name === "privatemeet") return { handler: "privateMeet" };
 
   return null;
 }

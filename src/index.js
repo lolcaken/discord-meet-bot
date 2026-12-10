@@ -39,6 +39,10 @@ import { handleMeet, handleRand } from "./commands/meet.js";
 import { handleTypedRoom } from "./commands/room.js";
 import { handleSchedule } from "./commands/schedule.js";
 import { handleEnd } from "./commands/end.js";
+import { handleRoomName, handleRooms } from "./commands/roomname.js";
+import { handlePingMe } from "./commands/squad.js";
+import { handleLeaderboard, handleRecent } from "./commands/history.js";
+import { handlePrivateMeet, handlePrivateMeetComponent } from "./commands/privatemeet.js";
 import {
   logReady,
   logCommand,
@@ -406,12 +410,40 @@ async function runRoute(route, interaction) {
       return handleSchedule(interaction);
     case "end":
       return handleEnd(interaction);
+    case "roomname":
+      return handleRoomName(interaction);
+    case "rooms":
+      return handleRooms(interaction);
+    case "pingme":
+      return handlePingMe(interaction);
+    case "leaderboard":
+      return handleLeaderboard(interaction);
+    case "recent":
+      return handleRecent(interaction);
+    case "privateMeet":
+      return handlePrivateMeet(interaction);
     default:
       return null;
   }
 }
 
 client.on("interactionCreate", async (interaction) => {
+  // Component interactions (the /privatemeet picker) are not chat-input
+  // commands; route the private-meet picker before the slash gate below.
+  if (
+    (interaction.isStringSelectMenu?.() || interaction.isButton?.()) &&
+    String(interaction.customId ?? "").startsWith("privatemeet:")
+  ) {
+    try {
+      await handlePrivateMeetComponent(interaction);
+    } catch (err) {
+      console.error("Failed to handle privatemeet picker:", err);
+      await interaction
+        .update?.({ content: "? Something went wrong sending that private link.", components: [] })
+        .catch(() => {});
+    }
+    return;
+  }
   if (!interaction.isChatInputCommand()) return;
   await handleCommand(interaction);
 });

@@ -65,6 +65,33 @@ check("corrupt read returns null", await latestSpace({ guildId: A }), null);
 await rememberSpace({ guildId: A }, { name: "spaces/fixed", code: "zzz-yyy-xxx" });
 check("writes recover it", (await latestSpace({ guildId: A })).code, "zzz-yyy-xxx");
 
+say("\n--- corrupt files are quarantined, not silently wiped ---");
+{
+  const dir = path.join(root, "guilds", A);
+  const corrupt = (await import("node:fs/promises")).readdir(dir).then((fs) => fs.filter((f) => f.startsWith("spaces.json.corrupt-")));
+  check("the broken file was kept aside", (await corrupt).length, 1);
+  await latestSpace({ guildId: A });
+  check("re-reading does not quarantine again", (await (await import("node:fs/promises")).readdir(dir)).filter((f) => f.includes(".corrupt-")).length, 1);
+}
+
+say("\n--- concurrent writes to one file cannot lose updates ---");
+{
+  const counterFile = path.join(root, "counter.json");
+  await paths.writeJson(counterFile, { n: 0 });
+  await Promise.all(
+    Array.from({ length: 20 }, () =>
+      paths.updateJson(counterFile, { n: 0 }, (cur) => ({ n: (cur?.n ?? 0) + 1 }))
+    )
+  );
+  check("twenty serialized increments all landed", (await paths.readJson(counterFile, {})).n, 20);
+
+  // Bare concurrent writeJson calls (unique temp names) never throw and
+  // always leave parseable JSON behind.
+  await Promise.all(Array.from({ length: 10 }, (_, i) => paths.writeJson(counterFile, { n: i })));
+  const final = await paths.readJson(counterFile, null);
+  check("concurrent raw writes leave valid JSON", typeof final?.n === "number", true);
+}
+
 say("\n--- schedules are per scope and swept together ---");
 await addSchedule({ guildId: A }, { runAt: "2030-01-01T00:00:00Z", channelId: "c1", title: "A one" });
 await addSchedule({ guildId: B }, { runAt: "2030-01-01T00:00:00Z", channelId: "c2", title: "B one" });

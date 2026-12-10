@@ -92,9 +92,15 @@ instead.
 | `globalroster` | `/globalroster` | Who has used the bot, everywhere (owner only) |
 | `globallast` | `/globallast` | Live meetings across every server (owner only) |
 | `giverole` | `/giverole` | Give a role to someone in this server |
-| — | `/meet` | A brand new link, plus an `@everyone` ping (optional topic and ping options) |
+| — | `/meet` | A brand new link, plus an `@everyone` ping (optional topic, ping and ping_mode options) |
 | — | `/schedule minutes:30 title:"Standup"` | Posts a fresh link later, up to 7 days out |
 | — | `/end` | Ends the live call, dropping everyone still in it |
+| `rooms` | `/rooms` | This server's standing rooms, their aliases, and live headcounts |
+| — | `/roomname` | Name a standing room slot 1–4 (leave the name blank to clear it) |
+| `pingme` | `/pingme` | Toggle the Call Squad role on yourself |
+| `leaderboard` or `lb` | `/leaderboard` | Top hangout participants by time in calls (optional week range) |
+| `recent` | `/recent` | The server's most recently ended calls |
+| `privatemeet` | `/privatemeet` | DM a private Meet link to chosen people only — never posted in the channel |
 
 > **`meet` and `/meet` are deliberately different.** Typing `meet` gives a permanent
 > standing room that always exists. `/meet` always mints a brand new link. There is no
@@ -305,8 +311,10 @@ The main guild's file is seeded from `src/preloadedMeets.js` on boot so it start
 those four codes, but **only for slots that aren't already set** — anything you change
 by hand survives restarts. Other servers have no seed: their slots are minted on first
 use and written to the same file, so you can swap them afterwards too. A deleted slot
-falls back to the seeded code, and a corrupt file is treated as "nothing set" rather
-than handing back nonsense.
+falls back to the seeded code, and a corrupt file is treated as "nothing set" (the
+broken copy is kept beside it as `*.corrupt-<timestamp>` for inspection) rather
+than handing back nonsense. Writes are serialized per file, so two commands
+landing together can't lose each other's updates.
 
 Slash commands still *appear* in every server, because Discord has no per-guild command
 visibility. Reserved ones answer with a short refusal instead.
@@ -480,10 +488,13 @@ Edit it, restart, done. Run `npm run config` to see what the bot is actually run
 | `commands.servers` | Removes `/servers` |
 | `commands.roster` / `globalroster` / `globallast` | The owner's commands, off |
 | `commands.giverole` | Removes `/giverole`, so the bot can't hand out roles |
+| `commands.roomname` / `rooms` | Named standing rooms off |
+| `commands.pingme` | Call Squad opt-in off |
+| `commands.leaderboard` / `recent` | Hangout history off |
+| `commands.privatemeet` | Private DM meet links off |
 | `features.standingRooms` | The per-server fixed rooms; typed `meet` falls back to a random link |
 | `features.participantCounter` | The live `👤` headcount under a meeting link |
-| `features.liveNames` | The headcount names the people instead of just counting them |
-| `features.participantNames` | The posted message's headcount names the people in parentheses; off brings back a plain count |
+| `features.participantNames` | The posted message's headcount names the people in parentheses; off brings back a plain count. (The old `liveNames` key is still accepted as a fallback.) |
 | `features.quietMode` | Typed `quiet` after `meet`/`rand` posts without the `@everyone` ping |
 | `features.callRecap` | No end-of-call report of who was in the call |
 | `features.webhookLogging` | Nothing is posted to the log webhook (the file log carries on) |
@@ -530,6 +541,16 @@ and a leading `quiet` (`meet quiet valorant`) posts without the `@everyone`
 ping. Mentions typed into a topic are stripped, so a topic can never ping
 anyone extra. The slash forms take the same choices as options: `/meet` and
 `/rand` both accept `topic:` and a `ping:` boolean (default true).
+
+A leading `squad` word (`meet squad movie night`, or `ping_mode: squad` on
+the slash forms) pings only the **Call Squad** role instead of `@everyone` —
+toggle yourself in and out with `pingme`. Typing `qmeet gaming` (or
+`meet gaming`) routes to the standing room aliased `gaming` when the server
+has one (`/roomname` sets it, `rooms` lists them). `privatemeet` never posts
+its link in the channel: typed with mentions (`privatemeet @alice movie
+night`) it DMs the link to you and the people named — in a DM it simply
+posts there. The slash form can also pick recipients with an ephemeral
+user menu.
 
 ## How it works
 

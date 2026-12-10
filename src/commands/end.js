@@ -1,5 +1,6 @@
 import { getSpace, endActiveConference } from "../googleMeet.js";
 import { latestSpace } from "../spaceRegistry.js";
+import { serverCodesFor } from "../serverCodes.js";
 import { safeReply } from "../reply.js";
 import { where, scopeOf } from "../context.js";
 import { apiHint } from "../apiHint.js";
@@ -12,17 +13,23 @@ const NO_MEETING =
  * The space /end acts on: an explicit `code` option if given, otherwise the
  * most recent meeting handed out in this channel.
  */
-export async function resolveSpace(interaction) {
+export async function resolveSpace(interaction, { codesFor = serverCodesFor, fetchSpace = getSpace } = {}) {
   const code = interaction.options.getString("code");
   if (code) {
     const match = code.toLowerCase().match(/[a-z]{3}-[a-z]{4}-[a-z]{3}/)?.[0];
     if (!match) return null;
+    // Scoped like every other path: an explicit code only counts when it
+    // belongs to this server (its standing rooms or links handed out
+    // here). Without this, anyone in the main guild who learned another
+    // server's code could end that server's call through this bot.
+    const mine = new Set((await codesFor(scopeOf(interaction))).map((c) => String(c).toLowerCase()));
+    if (!mine.has(match)) return null;
     // The Meet API is inconsistent about identifiers: spaces.get accepts a
     // meeting-code alias, but endActiveConference rejects it with
     // PERMISSION_DENIED. So ask for the space by code, then use the canonical
     // name it hands back. Without this, /end code:abc-defg-hij always failed.
     try {
-      const space = await getSpace(`spaces/${match}`);
+      const space = await fetchSpace(`spaces/${match}`);
       return { name: space.name, code: match, uri: space.meetingUri };
     } catch (err) {
       // A code we can't even read: unknown, or owned by another account.

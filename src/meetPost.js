@@ -41,24 +41,53 @@ export function sanitizeTopic(topic) {
  * slash interaction carries named options, a typed message carries what the
  * parser put on its synthetic options. `title` is the legacy /meet label and
  * still works as a topic when no `topic` was given.
+ *
+ * Ping modes: `everyone` (the classic @everyone), `squad` (only the Call
+ * Squad role — handlers resolve its id and pass it to meetPost), and
+ * `quiet` (nobody). The typed bare forms still arrive as the `ping`
+ * boolean, which maps onto everyone/quiet here.
  */
 export function topicOptionsFor(interaction) {
   const options = interaction?.options;
   const topic =
     options?.getString?.("topic") ?? options?.getString?.("title") ?? null;
-  const ping = options?.getBoolean?.("ping") ?? true;
-  return { topic: sanitizeTopic(topic), ping };
+  const requested = options?.getString?.("ping_mode") ?? null;
+  const ping = options?.getBoolean?.("ping") ?? null;
+  const pingMode = ["everyone", "squad", "quiet"].includes(requested)
+    ? requested
+    : ping === false
+      ? "quiet"
+      : "everyone";
+  return { topic: sanitizeTopic(topic), ping: pingMode === "everyone", pingMode };
 }
 
 export function meetPost(uri, labelOrOptions = {}) {
   const options =
     typeof labelOrOptions === "string" ? { label: labelOrOptions } : labelOrOptions ?? {};
-  const ping = options.ping ?? true;
   const topic = sanitizeTopic(options.topic);
-  const header = `${ping ? "@everyone " : ""}join meet!!${topic ? ` — ${topic}` : ""}`;
+  const requestedMode = options.pingMode ?? options.ping_mode ?? null;
+  const mode = ["everyone", "squad", "quiet"].includes(requestedMode)
+    ? requestedMode
+    : options.ping === false
+      ? "quiet"
+      : "everyone";
+
+  // Squad mode with no known role id degrades to quiet: pinging nobody is
+  // always safer than falling back to @everyone unasked.
+  let mention = "";
+  let allowedMentions = { parse: [] };
+  if (mode === "everyone") {
+    mention = "@everyone ";
+    allowedMentions = { parse: ["everyone"] };
+  } else if (mode === "squad" && options.squadRoleId) {
+    mention = `<@&${options.squadRoleId}> `;
+    allowedMentions = { parse: [], roles: [String(options.squadRoleId)] };
+  }
+
+  const header = `${mention}join meet!!${topic ? ` — ${topic}` : ""}`;
   return {
     content: `${header}${options.label ? `\n${options.label}` : ""}\n${uri}`,
-    allowedMentions: { parse: ping ? ["everyone"] : [] },
+    allowedMentions,
   };
 }
 
