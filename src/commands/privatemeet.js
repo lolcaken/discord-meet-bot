@@ -250,7 +250,9 @@ export async function handlePrivateMeet(interaction, deps = {}) {
 
   if (chosen.length) {
     await interaction.deferReply({ ephemeral: true });
-    const result = await mintAndDeliver(interaction, chosen, topic, { mintSpace, sendDM, watch });
+    // The caller always gets a copy too, same as typed privatemeet.
+    const recipients = uniquePeople([interaction.user, ...chosen]);
+    const result = await mintAndDeliver(interaction, recipients, topic, { mintSpace, sendDM, watch });
     if (result) {
       await safeReply(interaction, summarizeDelivery(result.delivered, result.failed));
     }
@@ -332,6 +334,11 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
       if (user) users.push(user);
     }
     recipients = uniquePeople(users);
+  }
+
+  // The caller always gets a copy too, even when the picker named others.
+  if (interaction.customId !== JUST_ME_CUSTOM_ID) {
+    recipients = uniquePeople([interaction.user, ...recipients]);
   }
 
   if (!recipients.length) {

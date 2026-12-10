@@ -177,7 +177,7 @@ say("\n=== slash in a server with user options: ephemeral summary ===");
   });
   await handlePrivateMeet(ix, h.deps);
   check("deferred ephemerally", ix.deferOpts, { ephemeral: true });
-  check("both chosen users got DMs", h.dms.map((d) => d.user.username), ["alice", "bob"]);
+  check("the caller and both chosen users got DMs", h.dms.map((d) => d.user.username), ["author", "alice", "bob"]);
   check("the topic rode along", h.dms[0].payload.content.includes("movie"), true);
   const pub = publicText(ix);
   check("the summary names recipients", pub.includes("alice") && pub.includes("bob"), true);
@@ -229,7 +229,7 @@ let pickerMessageId = null;
   ownerPick.editReply = async (p) => { updates.push(p); };
   await handlePrivateMeetComponent(ownerPick, h.deps);
   check("the owner's pick mints once", h.mints, 1);
-  check("alice got the DM", h.dms.map((d) => d.user.username), ["alice"]);
+  check("the caller's own copy plus alice got DMs", h.dms.map((d) => d.user.username), ["author", "alice"]);
   const summary = updates.map((u) => u.content).join("\n");
   check("the summary lists delivered and closed-DM failures",
     summary.includes("alice") && summary.includes("closeddm"), true);
@@ -260,7 +260,7 @@ say("\n=== Just me button ===");
   check("and minted exactly once", h.mints, 1);
 }
 
-say("\n=== a picker full of bots mints nothing ===");
+say("\n=== a picker full of bots still sends the caller their copy ===");
 {
   const h = makeDeps();
   const ix = fakeIx();
@@ -282,9 +282,9 @@ say("\n=== a picker full of bots mints nothing ===");
     async reply(p) { updates.push(p); },
   };
   await handlePrivateMeetComponent(pick, h.deps);
-  check("no space was minted for an empty recipient list", h.mints, 0);
-  check("the caller is told why", updates.some((u) => String(u.content).includes("Nobody valid")), true);
-  check("and nobody was DM'd", h.dms.length, 0);
+  check("the caller's own copy was minted", h.mints, 1);
+  check("the caller is told it was delivered", updates.some((u) => String(u.content).includes("author")), true);
+  check("only the caller was DM'd (the bot was skipped)", h.dms.map((d) => d.user.username), ["author"]);
 }
 
 say("\n=== in a DM: the link posts in the DM itself ===");
