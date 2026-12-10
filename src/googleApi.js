@@ -12,7 +12,13 @@ import { withRetry } from "./retry.js";
  * tests, rather than needing real credentials and a live rate limiter.
  */
 
-const REQUEST_TIMEOUT_MS = 20_000;
+/**
+ * Per-request timeout. Meet calls normally answer in well under two
+ * seconds; 20s per attempt (×3 retries) could stall a command for a
+ * minute when Google hung. Ten seconds leaves generous headroom while
+ * bounding the worst case near half a minute.
+ */
+const REQUEST_TIMEOUT_MS = 10_000;
 
 /**
  * @param getAccessToken returns a bearer token for the request
@@ -31,7 +37,7 @@ export function createGoogleApi({
    * @param init method, body and headers
    * @param label what this request is for, in the retry log
    */
-  async function call(url, init = {}, label = "Google") {
+  async function call(url, init = {}, label = "Google", { attempts = 3, timeoutMs: callTimeoutMs } = {}) {
     return withRetry(
       label,
       async () => {
@@ -44,7 +50,7 @@ export function createGoogleApi({
             "Content-Type": "application/json",
             ...init.headers,
           },
-          signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+          signal: init.signal ?? AbortSignal.timeout(callTimeoutMs ?? timeoutMs),
         });
 
         if (!response.ok) {
@@ -58,7 +64,7 @@ export function createGoogleApi({
         const text = await response.text();
         return text ? JSON.parse(text) : null;
       },
-      { attempts: 3 }
+      { attempts }
     );
   }
 

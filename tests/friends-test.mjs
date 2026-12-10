@@ -1,6 +1,6 @@
 /**
  * Friend-group features: named standing rooms, Call Squad opt-in and squad
- * ping mode, hangout leaderboard, recent calls, and the sweeper marking
+ * ping mode, call leaderboard, recent calls, and the sweeper marking
  * the original post ended. Pure helpers are exercised directly; handlers
  * run against fake interactions with the Meet API injected or unused.
  */
@@ -244,7 +244,7 @@ const weekRows = aggregateLeaderboard(histCalls, { range: "week", now: NOW });
 check("this week drops the 8-days-ago call", weekRows.map((r) => [r.name, r.calls]),
   [["Alice", 1], ["Bob", 1]]);
 check("the rendered board names the leader", renderLeaderboard(allRows).includes("1. Alice — 1h 30m in 2 call(s)"), true);
-check("an empty board says so", renderLeaderboard([], "week"), "No hangouts recorded in the last week yet.");
+check("an empty board says so", renderLeaderboard([], "week"), "No calls recorded in the last week yet.");
 
 const recent = recentEndedCalls(histCalls);
 check("recent is newest first", recent[0]?.code, "aaa-bbbb-ccc");

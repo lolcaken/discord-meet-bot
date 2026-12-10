@@ -4,7 +4,7 @@ import { safeReply } from "../reply.js";
 import { logEvent } from "../logger.js";
 
 /**
- * The Call Squad: an opt-in role for friend-group hangouts.
+ * The Call Squad: an opt-in role for friend-group calls.
  *
  * `/pingme` toggles the role on the caller (creating it the first time).
  * Squad-mode posts (`meet squad …`, `/meet ping_mode:squad`) ping only
@@ -133,8 +133,8 @@ export async function handlePingMe(interaction) {
   });
   await safeReply(interaction, {
     content: joined
-      ? `You're in **${SQUAD_ROLE_NAME}** — squad hangouts will ping you.`
-      : `You've left **${SQUAD_ROLE_NAME}** — squad hangouts won't ping you.`,
+      ? `You're in **${SQUAD_ROLE_NAME}** — squad calls will ping you.`
+      : `You've left **${SQUAD_ROLE_NAME}** — squad calls won't ping you.`,
     ephemeral: true,
   });
 }

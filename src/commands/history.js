@@ -47,7 +47,7 @@ function personMsInCall(attendees, name) {
 }
 
 /**
- * Rank hangout participants by total time in calls, then calls joined.
+ * Rank participants by total time in calls, then calls joined.
  * `range: "week"` keeps only calls that ended (or were reported) inside
  * the last seven days.
  */
@@ -106,8 +106,8 @@ const discordRelative = (ms) =>
 export function renderLeaderboard(rows, range = "all") {
   if (!rows?.length) {
     return range === "week"
-      ? "No hangouts recorded in the last week yet."
-      : "No hangouts recorded yet — calls the bot watched will show up here.";
+      ? "No calls recorded in the last week yet."
+      : "No calls recorded yet — calls the bot watched will show up here.";
   }
   const lines = [`leaderboard — ${range === "week" ? "this week" : "all time"}`];
   rows.forEach((row, i) => {

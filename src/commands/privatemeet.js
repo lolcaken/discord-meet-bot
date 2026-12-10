@@ -30,8 +30,10 @@ export const SELECT_CUSTOM_ID = "privatemeet:select";
 export const JUST_ME_CUSTOM_ID = "privatemeet:justme";
 const PICK_TTL_MS = 15 * 60 * 1000;
 
-/** Picker state by message id: who may answer it, and the topic carried. */
+/** Picker state by `${channelId}:${ownerId}`: who may answer it, and its topic. */
 const pendingPicks = new Map();
+
+const pickKey = (channelId, userId) => `${channelId ?? "?"}:${userId ?? "?"}`;
 
 function prunePicks() {
   const now = Date.now();
@@ -102,6 +104,10 @@ function topicOf(interaction, override) {
  * already answered).
  */
 async function mintAndDeliver(interaction, recipients, topic, { mintSpace, sendDM, watch }) {
+  // Nobody valid to send to (e.g. a picker selection of only bots): never
+  // burn a minted space on an empty delivery round.
+  if (!recipients?.length) return { space: null, delivered: [], failed: [], skipped: true };
+
   let space;
   try {
     space = await mintSpace(interaction);
@@ -119,7 +125,7 @@ async function mintAndDeliver(interaction, recipients, topic, { mintSpace, sendD
   if (!space) return null; // cooling down; already replied
 
   const post = meetPost(space.meetingUri, { topic, pingMode: "quiet" });
-  const content = `🔒 Private hangout invite from ${interaction.user?.username ?? "someone"}:\n${post.content}`;
+  const content = `🔒 Private invite from ${interaction.user?.username ?? "someone"}:\n${post.content}`;
 
   const delivered = [];
   const failed = [];
@@ -263,19 +269,22 @@ export async function handlePrivateMeet(interaction, deps = {}) {
     .setCustomId(JUST_ME_CUSTOM_ID)
     .setLabel("Just me")
     .setStyle(ButtonStyle.Primary);
-  const message = await interaction.editReply({
-    content: `Who should get the private link?${topic ? ` (${topic})` : ""}`,
-    components: [
-      new ActionRowBuilder().addComponents(select),
-      new ActionRowBuilder().addComponents(justMe),
-    ],
-  });
-  if (message?.id) {
-    pendingPicks.set(message.id, {
-      ownerId: interaction.user?.id,
-      topic,
-      createdAt: Date.now(),
+  // Register the pick *before* posting it, keyed by channel+owner, so a
+  // fast click can never beat the bookkeeping (the message object from
+  // editReply is not needed to find the pending pick later).
+  const key = pickKey(interaction.channelId, interaction.user?.id);
+  pendingPicks.set(key, { ownerId: interaction.user?.id, topic, createdAt: Date.now() });
+  try {
+    await interaction.editReply({
+      content: `Who should get the private link?${topic ? ` (${topic})` : ""}`,
+      components: [
+        new ActionRowBuilder().addComponents(select),
+        new ActionRowBuilder().addComponents(justMe),
+      ],
     });
+  } catch (err) {
+    pendingPicks.delete(key);
+    throw err;
   }
 }
 
@@ -287,22 +296,29 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
   const mintSpace = deps.mintSpace ?? ((i) => takeMeetingWithCooldown(i));
   const sendDM = deps.sendDM ?? defaultSendDM;
   const watch = deps.watch ?? watchParticipants;
-  const messageId = interaction.message?.id;
-  const pending = messageId ? pendingPicks.get(messageId) : null;
+  const key = pickKey(interaction.channelId, interaction.user?.id);
+  const pending = pendingPicks.get(key);
 
-  const refuse = async (content) => {
-    if (typeof interaction.update === "function") {
-      await interaction.update({ content, components: [] }).catch(() => {});
-    } else {
-      await interaction.reply?.({ content, ephemeral: true }).catch(() => {});
-    }
-  };
-
-  if (!pending || pending.ownerId !== interaction.user?.id || Date.now() - pending.createdAt > PICK_TTL_MS) {
-    await refuse("This picker isn't yours (or it expired) — run `/privatemeet` again.");
+  // Not yours (or expired): an ephemeral refusal is the one safe reply.
+  // The picker message itself is only ever visible to its owner, so this
+  // path is defence in depth, not the common case.
+  if (!pending || Date.now() - pending.createdAt > PICK_TTL_MS) {
+    if (pending) pendingPicks.delete(key);
+    await interaction
+      .reply?.({
+        content: "This picker isn't yours (or it expired) — run `/privatemeet` again.",
+        ephemeral: true,
+      })
+      .catch(() => {});
     return;
   }
-  pendingPicks.delete(messageId);
+  pendingPicks.delete(key);
+
+  // Acknowledge immediately with deferUpdate, then take as long as the
+  // mint needs. (The old update-then-update flow could strand the picker
+  // on "Sending…" forever when minting was refused: the cooldown/error
+  // reply went nowhere and no final summary was ever posted.)
+  await interaction.deferUpdate?.().catch(() => {});
 
   let recipients;
   if (interaction.customId === JUST_ME_CUSTOM_ID) {
@@ -311,17 +327,26 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
     const ids = interaction.values ?? [];
     const users = [];
     for (const id of ids) {
-      const user = interaction.client?.users?.cache?.get?.(id) ??
+      const user =
+        interaction.client?.users?.cache?.get?.(id) ??
         (await interaction.client?.users?.fetch?.(id).catch(() => null));
       if (user) users.push(user);
     }
     recipients = uniquePeople(users);
   }
 
-  await interaction.update({ content: "Sending the private link…", components: [] }).catch(() => {});
+  if (!recipients.length) {
+    await interaction
+      .editReply?.({ content: "Nobody valid to send to (bots and unresolved users were skipped)." })
+      .catch(() => {});
+    return;
+  }
+
   const result = await mintAndDeliver(interaction, recipients, pending.topic, { mintSpace, sendDM, watch });
+  // null means minting was refused and safeReply already posted why
+  // (cooldown or the API hint) via editReply on the deferred update.
   if (!result) return;
   await interaction
-    .update({ content: summarizeDelivery(result.delivered, result.failed), components: [] })
+    .editReply({ content: summarizeDelivery(result.delivered, result.failed) })
     .catch(() => {});
 }

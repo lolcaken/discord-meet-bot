@@ -17,7 +17,7 @@
  * "i met him today" both fall through.
  *
  * The meeting words themselves — `meet`, `cd`, `qmeet`, `meet2`… and
- * `rand` — may carry a hangout topic after them, plus a leading `quiet`
+ * `rand` — may carry a topic after them, plus a leading `quiet`
  * word that posts without the @everyone ping or a leading `squad` word
  * that pings only the Call Squad role: `meet movie night`,
  * `meet2 quiet valorant`, `meet squad movie night`. The command word
@@ -98,12 +98,15 @@ function isEnabled(name) {
 export function parseTextCommand(content) {
   if (typeof content !== "string") return null;
 
-  // A leading "!" is accepted as a familiar nudge, but never required.
-  const text = content.trim().replace(/^!/, "").trim();
+  // An optional prefix run (`!`, `~`, or a mix — `!meet`, `~meet`,
+  // `!!meet`) is accepted as a familiar nudge, but never required.
+  const text = content.trim().replace(/^[!~]+/, "").trim();
   if (!text || text.startsWith("/")) return null; // "/" is the slash-command path
 
-  // The command word is the first one, and the rest are its arguments.
-  const [word, ...rest] = text.split(/\s+/);
+  // The command word is the first one, with any trailing punctuation
+  // (`meet!`, `rand.`) trimmed; the rest are its arguments.
+  const [rawWord, ...rest] = text.split(/\s+/);
+  const word = rawWord.replace(/[!.,]+$/, "");
   const name = ALIASES[word.toLowerCase()] ?? word.toLowerCase();
   if (!KNOWN.has(name) && !PRELOADED.test(name)) return null;
   if (!isEnabled(name)) return null;
@@ -124,10 +127,13 @@ export function parseTextCommand(content) {
     options.args = rest.join(" ").trim();
   } else if (name === "privatemeet" && rest.length) {
     // Mentions are routing, not topic: the handler reads them off the raw
-    // message. Whatever words remain become the private hangout's topic.
-    const topic = sanitizeTopic(
-      rest.filter((w) => !/^<@[!&]?\d+>$/.test(w)).join(" ")
-    );
+    // message. Whatever words remain become the private topic, with any
+    // leading quiet/squad words dropped (a DM post pings nobody anyway).
+    let words = rest.filter((w) => !/^<@[!&]?\d+>$/.test(w));
+    while (words.length && ["quiet", "squad"].includes(words[0].toLowerCase())) {
+      words = words.slice(1);
+    }
+    const topic = sanitizeTopic(words.join(" "));
     if (topic) options.topic = topic;
   } else if (takesTopic(name) && rest.length) {
     // A leading `quiet` word keeps the post from pinging @everyone, when

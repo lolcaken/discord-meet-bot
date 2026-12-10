@@ -26,7 +26,7 @@ server's rooms with aliases and live headcounts, and typing `meet gaming`
 and squad ping mode (`meet squad …`, or `ping_mode: squad` on `/meet` and
 `/rand`) pings only that role instead of `@everyone`.
 
-**Hangout history.** `/leaderboard` (typed `leaderboard`/`lb`) ranks the
+**Call history.** `/leaderboard` (typed `leaderboard`/`lb`) ranks the
 server by time in calls, optionally just this week; `/recent` lists the
 latest ended calls with durations, names and relative timestamps. When the
 end-of-call report posts, the original message's live count line is
@@ -49,6 +49,12 @@ rewritten to `Call ended (<duration>)`.
   codes belonging to the current server. `liveNames` and
   `participantNames` are one switch now (the old key still works).
 - `scripts/mint-codes.mjs` import path fixed.
+- `/privatemeet`'s picker flow rebuilt (acknowledge first, mint after,
+  never strand the summary), empty/bot-only picks mint nothing, and Meet
+  API calls carry tight timeouts (10s requests; creation 2×12s) so a hung
+  Google call can't stall commands or pile up watcher polls. Typed
+  commands accept `!`/`~` prefix runs and trailing punctuation
+  (`!!meet movie`, `privatemeet!`).
 
 ---
 

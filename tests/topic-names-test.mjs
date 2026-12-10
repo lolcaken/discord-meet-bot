@@ -1,5 +1,5 @@
 /**
- * Hangout topics, quiet mode, and live attendee names.
+ * Topics, quiet mode, and live attendee names.
  *
  * Typed `meet movie night` / `meet quiet valorant` and the slash `topic` /
  * `ping` options all feed the one post formatter, and the watcher that

@@ -67,7 +67,7 @@ const privatemeetCommand = (() => {
     .addStringOption((option) =>
       option
         .setName("title")
-        .setDescription("Optional hangout topic sent with the link")
+        .setDescription("Optional topic sent with the link")
         .setRequired(false)
         .setMaxLength(80)
     );
@@ -98,7 +98,7 @@ const ALL_COMMANDS = [
     .addStringOption((option) =>
       option
         .setName("topic")
-        .setDescription("Optional hangout topic shown in the post")
+        .setDescription("Optional topic shown in the post")
         .setRequired(false)
         .setMaxLength(80)
     )
@@ -169,7 +169,7 @@ const ALL_COMMANDS = [
     .addStringOption((option) =>
       option
         .setName("topic")
-        .setDescription("Optional hangout topic shown in the post")
+        .setDescription("Optional topic shown in the post")
         .setRequired(false)
         .setMaxLength(80)
     )
@@ -305,7 +305,7 @@ const ALL_COMMANDS = [
 
   new SlashCommandBuilder()
     .setName("leaderboard")
-    .setDescription("Rank this server's top hangout participants")
+    .setDescription("Rank this server's participants by time in calls")
     .setIntegrationTypes([ApplicationIntegrationType.GuildInstall])
     .setContexts([InteractionContextType.Guild])
     .addStringOption((option) =>

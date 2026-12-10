@@ -8,7 +8,7 @@
  * else omits it and gets the plain two-liner. The label may be passed either
  * as the plain string `last` has always used, or inside the options object.
  *
- * `topic` is the hangout topic the invoker typed (`meet movie night`), and
+ * `topic` is the topic the invoker typed (`meet movie night`), and
  * `ping` is whether the @everyone ping leads the post: with ping the header
  * is `@everyone join meet!! — <topic>`, quiet it is `join meet!! — <topic>`,
  * and with neither it is the plain `join meet!!` the bot has always posted.

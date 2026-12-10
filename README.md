@@ -98,7 +98,7 @@ instead.
 | `rooms` | `/rooms` | This server's standing rooms, their aliases, and live headcounts |
 | — | `/roomname` | Name a standing room slot 1–4 (leave the name blank to clear it) |
 | `pingme` | `/pingme` | Toggle the Call Squad role on yourself |
-| `leaderboard` or `lb` | `/leaderboard` | Top hangout participants by time in calls (optional week range) |
+| `leaderboard` or `lb` | `/leaderboard` | Participants ranked by time in calls (optional week range) |
 | `recent` | `/recent` | The server's most recently ended calls |
 | `privatemeet` | `/privatemeet` | DM a private Meet link to chosen people only — never posted in the channel |
 
@@ -490,7 +490,7 @@ Edit it, restart, done. Run `npm run config` to see what the bot is actually run
 | `commands.giverole` | Removes `/giverole`, so the bot can't hand out roles |
 | `commands.roomname` / `rooms` | Named standing rooms off |
 | `commands.pingme` | Call Squad opt-in off |
-| `commands.leaderboard` / `recent` | Hangout history off |
+| `commands.leaderboard` / `recent` | Call history off |
 | `commands.privatemeet` | Private DM meet links off |
 | `features.standingRooms` | The per-server fixed rooms; typed `meet` falls back to a random link |
 | `features.participantCounter` | The live `👤` headcount under a meeting link |
@@ -535,7 +535,7 @@ Intent → on.** Then restart.
 
 A typed command must start the message, so ordinary conversation is safe:
 `lets meet tomorrow` and `i met him today` are ignored, as is
-`meeting at 3`. The meeting words themselves may carry a hangout topic —
+`meeting at 3`. The meeting words themselves may carry a topic —
 `meet movie night` posts the standing room with that topic in the header —
 and a leading `quiet` (`meet quiet valorant`) posts without the `@everyone`
 ping. Mentions typed into a topic are stripped, so a topic can never ping

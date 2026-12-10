@@ -109,5 +109,26 @@ say("\n=== an empty answer is null, not a parse error ===");
   check("a 204 is null", await api.call("https://example.test/thing", {}, "read space"), null);
 }
 
+say("\n=== per-call attempts bound the retry budget (space creation) ===");
+{
+  // Creating a space passes { attempts: 2 }: a third answer must never be
+  // reached, so a hung/slow Google cannot stall creation for a minute.
+  const { fetchImpl, seen } = fakeFetch([
+    { status: 500, body: "oops" },
+    { status: 500, body: "oops again" },
+    { status: 200, body: JSON.stringify({ late: true }) },
+  ]);
+  const api = createGoogleApi({ getAccessToken: token, fetchImpl });
+  let error = null;
+  try {
+    await api.call("https://example.test/thing", { method: "POST" }, "create space", { attempts: 2, timeoutMs: 12_000 });
+  } catch (err) {
+    error = err;
+  }
+  check("it gave up within the smaller budget", error !== null, true);
+  check("exactly two tries were made", seen.length, 2);
+  check("the custom timeout signal was still set", seen[0].init.signal instanceof AbortSignal, true);
+}
+
 say(`\n${fail === 0 ? "ALL PASSED" : fail + " FAILED"}`);
 process.exitCode = fail ? 1 : 0;

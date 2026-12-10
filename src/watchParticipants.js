@@ -122,6 +122,7 @@ export function watchParticipants(
     startedAt: Date.now(),
     consecutiveZero: 0,
     failures: 0,
+    busy: false,
     recorded: false,
     stopped: false,
     timer: null,
@@ -143,7 +144,7 @@ export function watchParticipants(
     // the next tick — the counter must not freeze over one 429.
   };
 
-  state.update = async () => {
+  const runUpdate = async () => {
     let result;
     try {
       result = await state.inspect({ name: spaceRef });
@@ -213,6 +214,19 @@ export function watchParticipants(
     }
     if (!state.messages.size && !state.stopped) stopWatcher(state);
     return result;
+  };
+
+  // One poll at a time per space: a hung Meet call used to let interval
+  // ticks pile up overlapping updates (and edits) behind it. A tick that
+  // finds a poll already running simply skips.
+  state.update = async () => {
+    if (state.busy || state.stopped) return null;
+    state.busy = true;
+    try {
+      return await runUpdate();
+    } finally {
+      state.busy = false;
+    }
   };
 
   state.timer = setInterval(async () => {

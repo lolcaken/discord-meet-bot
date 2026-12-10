@@ -40,7 +40,7 @@ export async function roomCodeFor(guildId, slot) {
  */
 export async function handleTypedRoom(interaction, slotKey) {
   const name = interaction.commandName ?? "";
-  // The hangout topic / quiet tail the parser lifted off the typed words.
+  // The topic / quiet tail the parser lifted off the typed words.
   const post = topicOptionsFor(interaction);
   if (post.pingMode === "squad") post.squadRoleId = findSquadRoleId(interaction.guild);
 

@@ -59,6 +59,9 @@ export async function getSpace(name) {
  * Uses the Google Meet REST API (meet.googleapis.com/v2/spaces).
  */
 export async function createOpenMeetSpace() {
+  // Creation is not freely retryable: a hung POST may already have created
+  // the space, and every attempt counts against the per-minute create
+  // quota. Two attempts with a 12s ceiling instead of three at 20s.
   return api.call(
     `${BASE}/spaces`,
     {
@@ -70,7 +73,8 @@ export async function createOpenMeetSpace() {
         },
       }),
     },
-    "create space"
+    "create space",
+    { attempts: 2, timeoutMs: 12_000 }
   );
 }
 

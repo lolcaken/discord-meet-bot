@@ -124,6 +124,11 @@ check("a sentence merely containing the word does not fire",
   parseTextCommand("say privatemeet hi"), null);
 check("privatemeet inside a longer word does not fire",
   parseTextCommand("privatemeets are fun"), null);
+check("the ! prefix and trailing punctuation parse the same",
+  parseTextCommand(`!!privatemeet <@${ALICE.id}> movie`)?.options,
+  { name: "privatemeet", topic: "movie" });
+check("a ~ prefix works too", parseTextCommand("~privatemeet")?.name, "privatemeet");
+check("trailing punctuation on the word is trimmed", parseTextCommand("privatemeet!")?.name, "privatemeet");
 
 say("\n=== typed in a server: DM only, never the channel ===");
 {
@@ -203,7 +208,9 @@ let pickerMessageId = null;
     channelId: "chan-1",
     client: { users: { cache: new Map([[BOB.id, BOB]]), fetch: async () => BOB } },
     options: { getString: () => null },
+    async deferUpdate() {},
     async update(p) { updates.push(p); },
+    async editReply(p) { updates.push(p); },
     async reply(p) { updates.push(p); },
   };
   await handlePrivateMeetComponent(wrongUser, h.deps);
@@ -213,6 +220,8 @@ let pickerMessageId = null;
   const ownerPick = { ...wrongUser, user: AUTHOR, values: [ALICE.id, CLOSED.id] };
   ownerPick.client = { users: { cache: new Map([[ALICE.id, ALICE], [CLOSED.id, CLOSED]]), fetch: async () => null } };
   ownerPick.update = async (p) => { updates.push(p); };
+  ownerPick.deferUpdate = async () => {};
+  ownerPick.editReply = async (p) => { updates.push(p); };
   await handlePrivateMeetComponent(ownerPick, h.deps);
   check("the owner's pick mints once", h.mints, 1);
   check("alice got the DM", h.dms.map((d) => d.user.username), ["alice"]);
@@ -236,12 +245,41 @@ say("\n=== Just me button ===");
     channelId: "chan-1",
     client: { users: { cache: new Map(), fetch: async () => null } },
     options: { getString: () => null },
+    async deferUpdate() {},
     async update(p) { updates.push(p); },
+    async editReply(p) { updates.push(p); },
     async reply(p) { updates.push(p); },
   };
   await handlePrivateMeetComponent(press, h.deps);
   check("Just me DMs only the caller", h.dms.map((d) => d.user.username), ["author"]);
   check("and minted exactly once", h.mints, 1);
+}
+
+say("\n=== a picker full of bots mints nothing ===");
+{
+  const h = makeDeps();
+  const ix = fakeIx();
+  await handlePrivateMeet(ix, h.deps); // fresh picker for AUTHOR in chan-1
+  const updates = [];
+  const robot = { id: "1550540829112795399", username: "robot", bot: true };
+  const pick = {
+    customId: SELECT_CUSTOM_ID,
+    message: { id: "pick-1" },
+    user: AUTHOR,
+    values: [robot.id],
+    guildId: G,
+    channelId: "chan-1",
+    client: { users: { cache: new Map([[robot.id, robot]]), fetch: async () => robot } },
+    options: { getString: () => null },
+    async deferUpdate() {},
+    async update(p) { updates.push(p); },
+    async editReply(p) { updates.push(p); },
+    async reply(p) { updates.push(p); },
+  };
+  await handlePrivateMeetComponent(pick, h.deps);
+  check("no space was minted for an empty recipient list", h.mints, 0);
+  check("the caller is told why", updates.some((u) => String(u.content).includes("Nobody valid")), true);
+  check("and nobody was DM'd", h.dms.length, 0);
 }
 
 say("\n=== in a DM: the link posts in the DM itself ===");

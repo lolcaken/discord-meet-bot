@@ -438,9 +438,8 @@ client.on("interactionCreate", async (interaction) => {
       await handlePrivateMeetComponent(interaction);
     } catch (err) {
       console.error("Failed to handle privatemeet picker:", err);
-      await interaction
-        .update?.({ content: "? Something went wrong sending that private link.", components: [] })
-        .catch(() => {});
+      const note = { content: "? Something went wrong sending that private link.", components: [] };
+      await (interaction.editReply?.(note) ?? interaction.update?.(note)).catch?.(() => {});
     }
     return;
   }
