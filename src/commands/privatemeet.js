@@ -313,7 +313,17 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
       .catch(() => {});
     return;
   }
-  pendingPicks.delete(key);
+
+  // One send at a time per picker: a second click while the first mint is
+  // still running gets a refusal, not a duplicate round of DMs. Checked
+  // and set synchronously here, before any await, so clicks can't race.
+  if (pending.inFlight) {
+    await interaction
+      .reply?.({ content: "Already sending that link…", ephemeral: true })
+      .catch(() => {});
+    return;
+  }
+  pending.inFlight = true;
 
   // Acknowledge immediately with deferUpdate, then take as long as the
   // mint needs. (The old update-then-update flow could strand the picker
@@ -342,6 +352,7 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
   }
 
   if (!recipients.length) {
+    pendingPicks.delete(key);
     await interaction
       .editReply?.({ content: "Nobody valid to send to (bots and unresolved users were skipped)." })
       .catch(() => {});
@@ -349,9 +360,15 @@ export async function handlePrivateMeetComponent(interaction, deps = {}) {
   }
 
   const result = await mintAndDeliver(interaction, recipients, pending.topic, { mintSpace, sendDM, watch });
-  // null means minting was refused and safeReply already posted why
-  // (cooldown or the API hint) via editReply on the deferred update.
-  if (!result) return;
+  // Mint refused (cooldown, Google timeout, …): safeReply already posted
+  // why via editReply on the deferred update. The picker itself stays
+  // registered (components untouched by that edit), so the caller can
+  // simply click again once Google answers — no re-running the command.
+  if (!result) {
+    pending.inFlight = false;
+    return;
+  }
+  pendingPicks.delete(key);
   await interaction
     .editReply({ content: summarizeDelivery(result.delivered, result.failed) })
     .catch(() => {});

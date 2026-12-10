@@ -287,6 +287,60 @@ say("\n=== a picker full of bots still sends the caller their copy ===");
   check("only the caller was DM'd (the bot was skipped)", h.dms.map((d) => d.user.username), ["author"]);
 }
 
+say("\n=== a timed-out mint keeps the picker alive for a retry click ===");
+{
+  const { apiHint } = await import("../src/apiHint.js");
+  check("a timeout gets a timeout answer",
+    apiHint(new Error("The operation was aborted due to timeout")).includes("didn't respond in time"), true);
+  check("other errors still fall back plainly",
+    apiHint(new Error("fetch failed")), "Check the bot's logs for details.");
+
+  const h = makeDeps();
+  const ix = fakeIx();
+  await handlePrivateMeet(ix, h.deps); // registers the picker for AUTHOR in chan-1
+
+  let attempts = 0;
+  const flaky = {
+    mintSpace: async () => {
+      attempts++;
+      if (attempts === 1) throw new Error("The operation was aborted due to timeout");
+      return SPACE;
+    },
+    sendDM: h.deps.sendDM,
+    watch: h.deps.watch,
+  };
+  const mkClick = () => ({
+    customId: JUST_ME_CUSTOM_ID,
+    message: { id: "pick-1" },
+    user: AUTHOR,
+    guildId: G,
+    channelId: "chan-1",
+    client: { users: { cache: new Map(), fetch: async () => null } },
+    options: { getString: () => null },
+    edits: [],
+    deferred: false,
+    replied: false,
+    async deferUpdate() { this.deferred = true; },
+    async editReply(p) { this.edits.push(p); return p; },
+    async update(p) { this.edits.push(p); },
+    async reply(p) { this.edits.push(p); },
+  });
+
+  const first = mkClick();
+  await handlePrivateMeetComponent(first, flaky);
+  check("the first click reached the mint", attempts, 1);
+  check("the timeout was reported on the picker",
+    first.edits.some((e) => String(e?.content ?? e).includes("didn't respond in time")), true);
+  check("nothing was DM'd on the failed attempt", h.dms.length, 0);
+
+  const second = mkClick();
+  await handlePrivateMeetComponent(second, flaky);
+  check("the retry click minted again", attempts, 2);
+  check("and delivered to the caller", h.dms.map((d) => d.user.username), ["author"]);
+  check("with the summary replacing the error",
+    second.edits.some((e) => String(e.content).includes("Sent privately to: author")), true);
+}
+
 say("\n=== in a DM: the link posts in the DM itself ===");
 {
   const h = makeDeps();

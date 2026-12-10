@@ -61,7 +61,8 @@ export async function getSpace(name) {
 export async function createOpenMeetSpace() {
   // Creation is not freely retryable: a hung POST may already have created
   // the space, and every attempt counts against the per-minute create
-  // quota. Two attempts with a 12s ceiling instead of three at 20s.
+  // quota. Two attempts with an 8s ceiling (was 3×20s ≈ a minute of hang
+  // when Google stalls) instead of three at 20s.
   return api.call(
     `${BASE}/spaces`,
     {
@@ -74,7 +75,7 @@ export async function createOpenMeetSpace() {
       }),
     },
     "create space",
-    { attempts: 2, timeoutMs: 12_000 }
+    { attempts: 2, timeoutMs: 8_000 }
   );
 }
 
